@@ -1,0 +1,75 @@
+name: Build iOS app
+# Compile l'appli iOS (non signée) sur un Mac GitHub et publie Muscu.ipa
+# dans les Releases. À installer avec Sideloadly (Windows/Mac) et un identifiant Apple.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Préparer la web app et le projet iOS
+        run: |
+          npm run build:web
+          npx cap add ios
+          cp icons/icon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          for f in ios/App/App/Assets.xcassets/Splash.imageset/*.png; do cp icons/splash-2732.png "$f"; done
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string Pour reconnaître ta salle de sport et trouver les salles autour de toi." "$P"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDevelopmentRegion fr" "$P"
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" "$P"
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$P"
+          npx cap sync ios
+
+      - name: Compiler
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build | grep -E "error:|warning: .*deprecated|BUILD|Compiling" | tail -40
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr Muscu.ipa Payload
+          ls -lh Muscu.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Muscu-ipa
+          path: Muscu.ipa
+
+      - name: Publier dans les Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v${{ github.run_number }}
+          name: Muscu iOS 1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: Muscu.ipa
+          body: |
+            Appli Muscu pour iPhone (non signée).
+            Télécharge **Muscu.ipa** ci-dessous et installe-la avec Sideloadly : voir le README.

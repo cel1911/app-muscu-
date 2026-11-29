@@ -3,7 +3,31 @@
 Appli de musculation perso, minimaliste, pour iPhone (web app installable, fonctionne hors ligne).
 Toutes les données restent sur le téléphone (localStorage).
 
-## Installer sur iPhone
+## 📲 Installer la vraie appli iPhone (depuis un PC Windows)
+
+L'appli est compilée automatiquement par GitHub à chaque modification. Il suffit de l'installer avec **Sideloadly** (gratuit) et ton identifiant Apple.
+
+### Une seule fois : préparer le PC
+1. Installe **iTunes** et **iCloud** depuis le site d'Apple (versions « Windows », pas celles du Microsoft Store) :
+   (sur le site d'Apple : « iTunes pour Windows » et « iCloud pour Windows »). Sideloadly en a besoin pour parler à l'iPhone.
+2. Installe **Sideloadly** : sideloadly.io
+
+### Installer / mettre à jour l'appli
+1. Télécharge **Muscu.ipa** : github.com/cel1911/app-muscu-/releases/latest
+2. Branche ton iPhone au PC en USB, déverrouille-le et appuie sur **Se fier à cet ordinateur**.
+3. Ouvre Sideloadly, glisse **Muscu.ipa** dedans, tape ton **identifiant Apple** et clique **Start** (code de vérification Apple si demandé).
+4. Sur l'iPhone :
+   - **Réglages › Général › VPN et gestion de l'appareil** › ton identifiant Apple › **Faire confiance**.
+   - **Réglages › Confidentialité et sécurité › Mode développeur** › activer, puis redémarrer l'iPhone (demandé une seule fois).
+5. Lance **Muscu** 🎉
+
+### Tous les 7 jours
+Avec un identifiant Apple gratuit, l'appli doit être re-signée tous les 7 jours : rebranche l'iPhone et refais **Start** dans Sideloadly (tes données sont conservées). Astuce : dans Sideloadly, active l'option de **rafraîchissement automatique** (le PC et l'iPhone sur le même Wi-Fi).
+
+### Récupérer tes données de la version web
+Dans la version web : **Plus › Sauvegarde & données › Exporter** (enregistre dans Fichiers). Dans l'appli : au premier lancement, **« J'ai une sauvegarde à importer »** (ou Plus › Sauvegarde & données › Importer).
+
+## Version web (sans installation)
 1. Ouvrir l'URL GitHub Pages du dépôt dans **Safari**.
 2. Bouton Partager → **Sur l'écran d'accueil**.
 3. Lancer « Muscu » depuis l'icône : plein écran, hors ligne.
@@ -30,5 +54,5 @@ Toutes les données restent sur le téléphone (localStorage).
 - Thème sombre / clair / auto, écran maintenu allumé en séance
 
 ## Développement
-Aucune dépendance ni build : `python3 -m http.server` puis ouvrir http://localhost:8000.
-Après une modification, incrémenter `VERSION` dans `sw.js`.
+- Web : `python3 -m http.server` puis http://localhost:8000. Après une modification, incrémenter `VERSION` dans `sw.js`.
+- iOS : `npm ci && npm run build:web && npx cap add ios && npx cap open ios` (sur Mac). Sinon le workflow `.github/workflows/ios.yml` compile `Muscu.ipa` et le publie dans les Releases.

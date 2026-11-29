@@ -1,0 +1,15 @@
+{
+  "appId": "fr.muscu.app",
+  "appName": "Muscu",
+  "webDir": "www",
+  "backgroundColor": "#07070a",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#07070a"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": []
+    }
+  }
+}
