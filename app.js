@@ -23,6 +23,7 @@ function migrate() {
   WIDGET_IDS.forEach(id => { if (!S.widgets.find(w => w.id === id)) S.widgets.push({ id, on: true }); });
   const names = new Set(S.exercises.map(e => e.name));
   DEFAULT_EXERCISES.forEach(([name, muscle, equip, kind]) => { if (!names.has(name)) S.exercises.push({ id: uid(), name, muscle, equip, kind: kind || 'w' }); });
+  S.tips = S.tips || {};
   S.v = 2;
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
@@ -234,7 +235,7 @@ let R = { tab: 'home', stack: [] };
 const page = () => R.stack[R.stack.length - 1];
 function go(p) { R.stack.push(p); render(); window.scrollTo(0, 0); }
 function back() { R.stack.pop(); render(); window.scrollTo(0, 0); }
-let ui = { histFilter: '', exFilter: 'Tous', exSearch: '', statMetric: 'best1', bwRange: 90, statsTab: 'prog', focus: !!S.active, measure: 'taille', wz: null };
+let ui = { histFilter: '', exFilter: 'Tous', exSearch: '', statMetric: 'best1', bwRange: 90, statsTab: 'prog', focus: !!S.active, measure: 'taille', wz: null, gs: { q: '', res: [], loading: false, msg: '', ctx: 'wz' } };
 
 function topbar(title, { backBtn = false, right = '', sub = '' } = {}) {
   return `<div class="top ${backBtn ? 'page' : ''}">${backBtn ? `<button class="icon-btn" data-a="back">${ic('left')}</button>` : ''}<div class="grow">${sub ? `<p class="eyebrow ell">${esc(sub)}</p>` : ''}<h1 class="ell">${esc(title)}</h1></div>${right}</div>`;
@@ -249,9 +250,20 @@ function viewHome() {
   const name = S.profile.name;
   let h = `<div class="top"><div class="grow"><p class="eyebrow">${fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${greeting()}${name ? ' ' + esc(name) : ''}</h1></div>
     <button class="avatar" data-a="go" data-p="profile">${name ? esc(name[0].toUpperCase()) : ic('user')}</button></div>`;
+  h += startCard();
   h += `<div class="widgets fade-in">${S.widgets.filter(w => w.on && WIDGETS[w.id]).map(w => WIDGETS[w.id].render() || '').join('')}</div>`;
   h += `<button class="btn ghost small muted" style="margin-top:14px" data-a="editWidgets">${ic('grid')} Personnaliser les widgets</button>`;
   return h;
+}
+function startCard() {
+  if (S.tips.startHidden) return '';
+  const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const items = [[!!S.program, 'Crée ton programme', 'redoOnb'], [S.gyms.length > 0, 'Ajoute ta salle de sport', 'newGym'], [S.workouts.length > 0, 'Fais ta première séance', 'fab'], [S.body.length > 0, 'Note ton poids', 'openBody'], [standalone, 'Installe l\'appli sur ton écran d\'accueil', 'installHelp']];
+  const done = items.filter(i => i[0]).length;
+  if (done === items.length) return '';
+  return `<div class="card start-card fade-in"><div class="row between"><div><p class="eyebrow">Premiers pas</p><h3 style="margin-top:4px">${done}/${items.length} terminé${done > 1 ? 's' : ''}</h3></div><button class="small dim" data-a="tipOk" data-k="startHidden">Masquer</button></div>
+    <div class="track" style="margin:12px 0 6px"><div class="fill" style="width:${done / items.length * 100}%"></div></div>
+    ${items.map(([ok, label, act]) => `<button class="check-item start-item" ${ok ? 'disabled' : `data-a="${act}"`}><span class="cb ${ok ? 'on' : ''}">${ok ? ic('check') : ''}</span><span class="grow" style="${ok ? 'color:var(--fg3);text-decoration:line-through' : ''}">${label}</span>${ok ? '' : '<span class="dim" style="font-size:20px">›</span>'}</button>`).join('')}</div>`;
 }
 const WIDGETS = {
   today: { label: 'Séance du jour', render() {
@@ -309,7 +321,7 @@ const WIDGETS = {
     const d = m30.length > 1 ? last.w - m30[0].w : null;
     return `<button class="w" data-a="openBody"><div class="w-head">${ic('scale')} Poids</div><div><span class="big-num">${last ? fmtN(last.w, 1) : '–'}</span><span class="unit">${U()}</span></div>
       ${bw.length > 1 ? `<div style="margin-top:8px">${sparkline(bw.slice(-20).map(b => b.w), 34)}</div>` : ''}
-      <div class="w-foot">${d != null ? `${d >= 0 ? '+' : ''}${fmtN(d, 1)} ${U()} sur 30 j` : last ? relDay(last.date) : 'Ajoute une pesée'}</div></button>`;
+      <div class="w-foot">${last && num(S.profile.target) ? (Math.abs(last.w - S.profile.target) < 0.05 ? 'Objectif atteint 🎉' : `Objectif ${fmtN(S.profile.target, 1)} · ${last.w > S.profile.target ? '−' : '+'}${fmtN(Math.abs(last.w - S.profile.target), 1)} ${U()}`) : d != null ? `${d >= 0 ? '+' : ''}${fmtN(d, 1)} ${U()} sur 30 j` : last ? relDay(last.date) : 'Ajoute une pesée'}</div></button>`;
   } },
   volume: { label: 'Volume', render() {
     const wk0 = startOfWeek(Date.now()), vals = [];
@@ -364,40 +376,72 @@ function viewProgram() {
   return h;
 }
 
-/* ===== Wizard ===== */
-function wzSteps(a) {
-  return ['goal', 'exp', 'days', 'duration', 'place', a.place && a.place !== 'gym' ? 'equip' : null, a.place === 'both' ? 'dayloc' : null, 'prio', 'pains', 'cardio', 'profile', 'summary'].filter(Boolean);
+/* ===== Wizard / accueil guidé ===== */
+function wzSteps(a, onb) {
+  const prog = ['goal', 'exp', 'days', 'duration', 'place', a.place && a.place !== 'gym' ? 'equip' : null, a.place === 'both' ? 'dayloc' : null];
+  if (onb) return ['welcome', 'name', 'sex', 'age', 'height', 'weight', ...prog.slice(0, 1), 'target', ...prog.slice(1), a.place && a.place !== 'home' ? 'gym' : null, 'prio', 'pains', 'cardio', 'summary'].filter(Boolean);
+  return [...prog, 'prio', 'pains', 'cardio', 'profile', 'summary'].filter(Boolean);
 }
-function startWizard(prefill) {
-  const p = S.profile;
-  ui.wz = { step: 0, a: prefill ? JSON.parse(JSON.stringify(prefill)) : { goal: null, exp: null, days: [], duration: null, place: null, dayLoc: {}, equip: [], prio: [], pains: [], cardio: null, sex: p.sex || '', age: p.age || '', height: p.height || '', weight: lastWeight() || '', name: p.name || '' } };
+function startWizard(prefill, onb) {
+  const p = S.profile, prev = S.program ? S.program.answers : {};
+  const base = { goal: null, exp: null, days: [], duration: null, place: null, dayLoc: {}, equip: [], prio: [], pains: [], cardio: null, ...(onb ? JSON.parse(JSON.stringify(prev)) : {}) };
+  const a = prefill ? JSON.parse(JSON.stringify(prefill)) : base;
+  Object.assign(a, { sex: p.sex || a.sex || '', age: p.age || a.age || '', height: p.height || a.height || '', weight: lastWeight() || a.weight || '', name: p.name || a.name || '', target: p.target || a.target || '' });
+  ui.wz = { step: 0, onb: !!onb, a };
+  ui.gs = { q: '', res: [], loading: false, msg: '', ctx: 'wz' };
+  R.stack = R.stack.filter(x => x.type !== 'wizard');
   go({ type: 'wizard' });
 }
 function opt(key, val, em, label, small, multi) {
   const a = ui.wz.a, on = multi ? a[key].includes(val) : a[key] == val;
-  return `<button class="opt ${on ? 'on' : ''}" data-a="wzPick" data-k="${key}" data-v="${val}" data-m="${multi ? 1 : ''}">${em ? `<span class="em">${em}</span>` : ''}<span class="grow"><b>${label}</b>${small ? `<small>${small}</small>` : ''}</span>${multi ? `<span class="cb ${on ? 'on' : ''}">${on ? ic('check') : ''}</span>` : ''}</button>`;
+  return `<button class="opt ${on ? 'on' : ''}" data-a="wzPick" data-k="${key}" data-v="${val}" data-m="${multi ? 1 : ''}">${em ? `<span class="em">${em}</span>` : ''}<span class="grow"><b>${label}</b>${small ? `<small>${small}</small>` : ''}</span>${multi ? `<span class="cb ${on ? 'on' : ''}">${on ? ic('check') : ''}</span>` : `<span class="radio"></span>`}</button>`;
+}
+function bigNum(key, unit, ph, step) {
+  const a = ui.wz.a;
+  return `<div class="bignum"><button class="stepper" data-a="wzInc" data-k="${key}" data-d="${-step}" data-ph="${ph}">−</button>
+    <div class="bignum-field"><input inputmode="${step < 1 ? 'decimal' : 'numeric'}" data-in="wz:${key}" value="${esc(a[key] ? String(a[key]).replace('.', ',') : '')}" placeholder="${ph}"/><span>${unit}</span></div>
+    <button class="stepper" data-a="wzInc" data-k="${key}" data-d="${step}" data-ph="${ph}">+</button></div>`;
 }
 function viewWizard() {
-  const wz = ui.wz, a = wz.a, steps = wzSteps(a), st = steps[wz.step];
-  let h = `<div class="top page"><button class="icon-btn" data-a="wzBack">${ic('left')}</button><div class="grow small muted center">${wz.step + 1} / ${steps.length}</div><button class="icon-btn" data-a="wzClose">${ic('x')}</button></div>`;
-  h += `<div class="wz-prog"><i style="width:${(wz.step + 1) / steps.length * 100}%"></i></div><div class="fade-in">`;
-  let canNext = true, autoNext = false;
+  const wz = ui.wz, a = wz.a, steps = wzSteps(a, wz.onb), st = steps[wz.step];
+  if (st === 'welcome') return viewWelcome();
+  const n = wz.onb ? wz.step : wz.step + 1, tot = wz.onb ? steps.length - 1 : steps.length;
+  const section = !wz.onb ? 'Ton programme' : ['name', 'sex', 'age', 'height', 'weight', 'goal', 'target'].includes(st) ? '1 · Toi' : ['exp', 'days', 'duration', 'place', 'equip', 'dayloc', 'gym'].includes(st) ? '2 · Ton entraînement' : '3 · Les détails';
+  let h = `<div class="top page"><button class="icon-btn" data-a="wzBack">${ic('left')}</button><div class="grow center"><p class="eyebrow">${section}</p><p class="small muted">${n} / ${tot}</p></div><button class="icon-btn" data-a="wzClose">${ic('x')}</button></div>`;
+  h += `<div class="wz-prog"><i style="width:${n / tot * 100}%"></i></div><div class="fade-in">`;
+  let canNext = true, autoNext = false, nextLabel = 'Continuer';
+  const nm = a.name ? esc(a.name.trim()) : '';
+  if (st === 'name') { h += `<p class="wz-em">👋</p><p class="wz-q">Comment tu t'appelles ?</p><p class="muted">Pour que l'appli te parle comme à un pote.</p><input class="big-text" data-in="wz:name" value="${esc(a.name)}" placeholder="Ton prénom" autocomplete="given-name"/>`; }
+  if (st === 'sex') { h += `<p class="wz-q">${nm ? `Enchanté ${nm} !<br>` : ''}Tu es…</p><p class="muted">Ça sert à estimer tes besoins en calories.</p><div class="opts two">${opt('sex', 'm', '🙋‍♂️', 'Un homme', '')}${opt('sex', 'f', '🙋‍♀️', 'Une femme', '')}</div>`; autoNext = true; }
+  if (st === 'age') { h += `<p class="wz-em">🎂</p><p class="wz-q">Quel âge as-tu ?</p>${bigNum('age', 'ans', '25', 1)}`; }
+  if (st === 'height') { h += `<p class="wz-em">📏</p><p class="wz-q">Tu mesures combien ?</p>${bigNum('height', 'cm', '175', 1)}`; }
+  if (st === 'weight') { h += `<p class="wz-em">⚖️</p><p class="wz-q">Et ton poids actuel ?</p><p class="muted">Tu pourras suivre son évolution dans l'onglet Progrès.</p>${bigNum('weight', U(), '70', 0.5)}`; }
+  if (st === 'target') {
+    h += `<p class="wz-em">🎯</p><p class="wz-q">Un poids à atteindre ?</p><p class="muted">Optionnel. Laisse vide si ce n'est pas ton objectif.</p>${bigNum('target', U(), a.weight ? String(a.weight).replace('.', ',') : '70', 0.5)}`;
+    const w = num(a.weight), t = num(a.target);
+    if (w && t) h += `<p class="center small" style="margin-top:14px;color:var(--a);font-weight:600">${t < w ? `−${fmtN(w - t, 1)} ${U()} à perdre` : t > w ? `+${fmtN(t - w, 1)} ${U()} à prendre` : 'Garder ton poids'}</p>`;
+    nextLabel = a.target ? 'Continuer' : 'Passer';
+  }
   if (st === 'goal') { h += `<p class="wz-q">Quel est ton objectif principal ?</p><div class="opts">${Object.entries(GOALS).map(([k, g]) => opt('goal', k, g.em, g.label, g.d)).join('')}</div>`; canNext = !!a.goal; autoNext = true; }
   if (st === 'exp') { h += `<p class="wz-q">Depuis combien de temps tu fais du sport ?</p><div class="opts">${LEVELS.map((l, i) => opt('exp', l.k, ['🐣', '🌱', '💪', '🔥', '🦍'][i], l.label, l.d)).join('')}</div>`; canNext = !!a.exp; autoNext = true; }
   if (st === 'days') {
-    h += `<p class="wz-q">Combien de fois par semaine ?</p><p class="muted">Puis ajuste tes jours.</p><div class="numpick">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="${a.days.length === n ? 'on' : ''}" data-a="wzDays" data-n="${n}">${n}</button>`).join('')}</div>
+    h += `<p class="wz-q">Combien de séances par semaine ?</p><p class="muted">Choisis un nombre, puis touche les jours pour les changer.</p><div class="numpick">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="${a.days.length === n ? 'on' : ''}" data-a="wzDays" data-n="${n}">${n}</button>`).join('')}</div>
       <div class="daypick">${DAY_SHORT.map((d, i) => `<button class="${a.days.includes(i) ? 'on' : ''}" data-a="wzDay" data-d="${i}">${d[0]}</button>`).join('')}</div>
       <p class="small muted center" style="margin-top:12px">${a.days.length ? [...a.days].sort().map(d => DAY_LONG[d]).join(', ') : 'Aucun jour choisi'}</p>`;
     canNext = a.days.length > 0;
   }
   if (st === 'duration') { h += `<p class="wz-q">Combien de temps par séance ?</p><div class="opts two">${[[30, '⚡', 'Express'], [45, '⏱', 'Efficace'], [60, '💪', 'Classique'], [75, '🔥', 'Complet'], [90, '🏆', 'Long'], [120, '🦍', 'Très long']].map(([m, e, l]) => opt('duration', m, e, m + ' min', l)).join('')}</div>`; canNext = !!a.duration; autoNext = true; }
   if (st === 'place') { h += `<p class="wz-q">Où tu t'entraînes ?</p><div class="opts">${opt('place', 'gym', '🏋️', 'En salle', 'Machines, barres, poulies')}${opt('place', 'home', '🏠', 'À la maison', 'Avec ton matériel ou au poids du corps')}${opt('place', 'both', '🔀', 'Les deux', 'Certains jours en salle, d\'autres à la maison')}</div>`; canNext = !!a.place; autoNext = true; }
-  if (st === 'equip') { h += `<p class="wz-q">Ton matériel à la maison ?</p><p class="muted">Rien coché = poids du corps uniquement.</p><div class="opts">${HOME_EQUIP.map(e => opt('equip', e.k, e.em, e.label, '', true)).join('')}</div>`; }
+  if (st === 'equip') { h += `<p class="wz-q">Ton matériel à la maison ?</p><p class="muted">Coche tout ce que tu as. Rien coché = exercices au poids du corps.</p><div class="opts">${HOME_EQUIP.map(e => opt('equip', e.k, e.em, e.label, '', true)).join('')}</div>`; }
   if (st === 'dayloc') {
-    h += `<p class="wz-q">Quels jours en salle ?</p><p class="muted">Touche un jour pour basculer salle / maison.</p><div class="list" style="margin-top:22px">${[...a.days].sort().map(d => { const l = a.dayLoc[d] || 'gym'; return `<button class="item" data-a="wzLoc" data-d="${d}"><span class="grow"><b>${DAY_LONG[d]}</b></span><span class="tag ${l === 'home' ? 'home' : 'gym'}">${l === 'home' ? '🏠 Maison' : '🏋️ Salle'}</span></button>`; }).join('')}</div>`;
+    h += `<p class="wz-q">Quels jours en salle ?</p><p class="muted">Touche un jour pour passer de salle à maison.</p><div class="list" style="margin-top:22px">${[...a.days].sort().map(d => { const l = a.dayLoc[d] || 'gym'; return `<button class="item" data-a="wzLoc" data-d="${d}"><span class="grow"><b>${DAY_LONG[d]}</b></span><span class="tag ${l === 'home' ? 'home' : 'gym'}">${l === 'home' ? '🏠 Maison' : '🏋️ Salle'}</span></button>`; }).join('')}</div>`;
   }
-  if (st === 'prio') { h += `<p class="wz-q">Des muscles à prioriser ?</p><p class="muted">Optionnel : ils auront plus de volume.</p><div class="opts">${Object.keys(PRIO).map(m => opt('prio', m, { Pectoraux: '🫁', Dos: '🦅', 'Épaules': '🏔️', Bras: '💪', Jambes: '🦵', Fessiers: '🍑', Abdos: '🍫' }[m], m, '', true)).join('')}</div>`; }
-  if (st === 'pains') { h += `<p class="wz-q">Des douleurs ou zones fragiles ?</p><p class="muted">On évitera les exercices à risque.</p><div class="opts">${PAINS.map(p => opt('pains', p.k, '🩹', p.label, '', true)).join('')}</div>`; }
+  if (st === 'gym') {
+    h += `<p class="wz-em">📍</p><p class="wz-q">Dans quelle salle tu vas ?</p><p class="muted">Tape son nom et ta ville : on cherche parmi les salles de France.</p>${gymSearchHTML()}`;
+    nextLabel = S.gyms.length ? 'Continuer' : 'Passer';
+  }
+  if (st === 'prio') { h += `<p class="wz-q">Des muscles à travailler en priorité ?</p><p class="muted">Optionnel : ils auront un peu plus de volume.</p><div class="opts">${Object.keys(PRIO).map(m => opt('prio', m, { Pectoraux: '🫁', Dos: '🦅', 'Épaules': '🏔️', Bras: '💪', Jambes: '🦵', Fessiers: '🍑', Abdos: '🍫' }[m], m, '', true)).join('')}</div>`; nextLabel = a.prio.length ? 'Continuer' : 'Passer'; }
+  if (st === 'pains') { h += `<p class="wz-q">Des douleurs ou zones fragiles ?</p><p class="muted">On évitera les exercices à risque pour ces zones.</p><div class="opts">${PAINS.map(p => opt('pains', p.k, '🩹', p.label, '', true)).join('')}</div>`; nextLabel = a.pains.length ? 'Continuer' : 'Aucune douleur'; }
   if (st === 'cardio') { h += `<p class="wz-q">Et le cardio ?</p><div class="opts">${opt('cardio', 'non', '🚫', 'Pas de cardio', 'Que de la muscu')}${opt('cardio', 'peu', '🚴', 'Un peu', '10 min en fin de séance')}${opt('cardio', 'dedie', '🏃', 'Une séance dédiée', 'Une séance cardio en plus, sur un jour libre')}</div>`; canNext = !!a.cardio; autoNext = true; }
   if (st === 'profile') {
     h += `<p class="wz-q">Un peu sur toi</p><p class="muted">Optionnel : pour tes calories et ton suivi.</p><div class="stack" style="margin-top:22px">
@@ -407,16 +451,47 @@ function viewWizard() {
   }
   if (st === 'summary') {
     const lvl = LEVELS.find(l => l.k === a.exp);
-    h += `<p class="wz-q">Récap</p><div class="list" style="margin-top:20px">
-      ${[['Objectif', GOALS[a.goal].em + ' ' + GOALS[a.goal].label], ['Expérience', lvl.label], ['Fréquence', `${a.days.length}×/sem · ${[...a.days].sort().map(d => DAY_SHORT[d]).join(' ')}`], ['Durée', a.duration + ' min'], ['Lieu', { gym: 'Salle', home: 'Maison', both: 'Salle + maison' }[a.place]],
+    h += `<p class="wz-em">✅</p><p class="wz-q">On récapitule${nm ? ', ' + nm : ''}</p><p class="muted">Vérifie, puis génère ton programme. Tu pourras tout modifier ensuite.</p><div class="list" style="margin-top:20px">
+      ${[wz.onb && (a.age || a.height || a.weight) ? ['Toi', [a.age && a.age + ' ans', a.height && a.height + ' cm', a.weight && fmtN(num(a.weight), 1) + ' ' + U()].filter(Boolean).join(' · ')] : null,
+        ['Objectif', GOALS[a.goal].em + ' ' + GOALS[a.goal].label + (num(a.target) ? ` (${fmtN(num(a.target), 1)} ${U()})` : '')], ['Expérience', lvl.label], ['Fréquence', `${a.days.length}×/sem · ${[...a.days].sort().map(d => DAY_SHORT[d]).join(' ')}`], ['Durée', a.duration + ' min'], ['Lieu', { gym: 'Salle', home: 'Maison', both: 'Salle + maison' }[a.place]],
         a.place !== 'gym' ? ['Matériel', a.equip.length ? a.equip.map(k => HOME_EQUIP.find(e => e.k === k).label).join(', ') : 'Poids du corps'] : null,
-        ['Priorités', a.prio.join(', ') || 'Aucune'], ['Douleurs', a.pains.map(p => PAINS.find(x => x.k === p).label).join(', ') || 'Aucune'], ['Cardio', { non: 'Non', peu: 'Fin de séance', dedie: 'Séance dédiée' }[a.cardio]]].filter(Boolean).map(([k, v]) => `<div class="item"><span class="muted grow">${k}</span><span class="small" style="text-align:right;max-width:60%">${esc(v)}</span></div>`).join('')}</div>
+        wz.onb && a.place !== 'home' ? ['Salle', favGym() ? favGym().name : 'Pas encore choisie'] : null,
+        ['Priorités', a.prio.join(', ') || 'Aucune'], ['Douleurs', a.pains.map(p => PAINS.find(x => x.k === p).label).join(', ') || 'Aucune'], ['Cardio', { non: 'Non', peu: 'Fin de séance', dedie: 'Séance dédiée' }[a.cardio]]].filter(Boolean).map(([k, v]) => `<div class="item"><span class="muted grow">${k}</span><span class="small" style="text-align:right;max-width:62%">${esc(v)}</span></div>`).join('')}</div>
       ${S.program ? '<p class="small muted center" style="margin-top:12px">Ton programme actuel sera remplacé (ton historique est conservé).</p>' : ''}`;
   }
-  h += `</div><div style="height:90px"></div>`;
+  h += `</div><div style="height:100px"></div>`;
   ui.wzAuto = autoNext;
-  h += `<div class="wz-foot">${st === 'summary' ? `<button class="btn primary" data-a="wzGenerate">${ic('sparkle')} Générer mon programme</button>` : `<button class="btn primary" data-a="wzNext" ${canNext ? '' : 'disabled style="opacity:.4"'}>Continuer</button>`}</div>`;
+  h += `<div class="wz-foot">${st === 'summary' ? `<button class="btn primary" data-a="wzGenerate">${ic('sparkle')} Générer mon programme</button>` : `<button class="btn primary" data-a="wzNext" ${canNext ? '' : 'disabled style="opacity:.4"'}>${nextLabel}</button>`}</div>`;
   return h;
+}
+function viewWelcome() {
+  return `<div class="welcome fade-in">
+    <div class="blob"></div>
+    <div class="logo">${ic('dumbbell')}</div>
+    <h1 class="welcome-title">Bienvenue sur<br><span class="grad-text">Muscu</span></h1>
+    <p class="muted" style="font-size:17px;margin-top:12px;line-height:1.45">Ton coach de poche. Réponds à quelques questions (2 minutes) et on prépare tout pour toi.</p>
+    <div class="feats">
+      <div class="feat"><span class="ico g">${ic('sparkle')}</span><div><b>Un programme fait pour toi</b><small>Selon ton objectif, ton niveau et ton emploi du temps</small></div></div>
+      <div class="feat"><span class="ico b">${ic('pin')}</span><div><b>Ta salle de sport</b><small>Retrouve-la parmi les salles de France</small></div></div>
+      <div class="feat"><span class="ico gr">${ic('stats')}</span><div><b>Tes progrès en un coup d'œil</b><small>Records, poids, séances, récupération</small></div></div>
+    </div>
+    <div class="welcome-foot"><button class="btn primary" data-a="wzNext">Commencer</button><button class="btn ghost small muted" data-a="onbSkip">Plus tard</button></div></div>`;
+}
+function viewReady() {
+  const p = S.profile, tp = todayPlan(), m = macros(), g = favGym();
+  const first = tp && tp.s && tp.r && !tp.done ? { r: tp.r, when: "aujourd'hui" } : tp && tp.next && tp.next.r ? { r: tp.next.r, when: dayName(tp.next.inDays) } : null;
+  return `<div class="welcome fade-in" style="justify-content:flex-start;padding-top:40px"><div class="blob"></div>
+    <div class="logo" style="background:linear-gradient(135deg,#1fbf73,#0e8f6a);box-shadow:0 18px 50px rgba(30,190,120,.35)">${ic('check')}</div>
+    <h1 class="welcome-title" style="font-size:34px">Tout est prêt${p.name ? ',<br>' + esc(p.name) : ''} !</h1>
+    <p class="muted" style="margin-top:10px">Voici ce qu'on a préparé pour toi.</p>
+    <div class="list" style="margin-top:24px;text-align:left;width:100%">
+      <div class="item"><span class="ico g">${ic('program')}</span><div class="grow"><b>${esc(S.program.name)}</b><p class="tiny muted">${esc(S.program.split)}</p></div></div>
+      ${first ? `<div class="item"><span class="ico r">${ic('play')}</span><div class="grow"><b>Première séance ${first.when}</b><p class="tiny muted">${esc(first.r.name)} · ~${first.r.est || routineEst(first.r)} min</p></div></div>` : ''}
+      ${g ? `<div class="item"><span class="ico v">${ic('pin')}</span><div class="grow"><b>${esc(g.name)}</b><p class="tiny muted">Ta salle principale</p></div></div>` : ''}
+      ${m ? `<div class="item"><span class="ico y">${ic('food')}</span><div class="grow"><b>${fmtN(m.kcal, 0)} kcal / jour</b><p class="tiny muted">Protéines ${m.prot} g · Glucides ${m.carb} g · Lipides ${m.fat} g</p></div></div>` : ''}
+    </div>
+    <div class="card flat" style="margin-top:14px;text-align:left;width:100%"><p class="small"><b>Comment ça marche ?</b></p><p class="small muted" style="margin-top:6px;line-height:1.5">Le jour d'une séance, appuie sur <b>Démarrer</b> depuis l'accueil (ou sur le bouton <b>+</b> en bas). Remplis ton poids et tes reps, valide chaque série avec ✓ : le chrono de repos se lance tout seul.</p></div>
+    <div class="welcome-foot"><button class="btn primary" data-a="readyGo">Découvrir mon appli</button></div></div>`;
 }
 function applyProgram(a) {
   const A = { ...a, lvl: LEVELS.find(l => l.k === a.exp).lvl };
@@ -424,6 +499,7 @@ function applyProgram(a) {
   const p = S.profile;
   if (a.name) p.name = a.name.trim();
   if (a.sex) p.sex = a.sex; if (a.age) p.age = a.age; if (a.height) p.height = a.height; p.goal = a.goal;
+  p.target = num(a.target) ? num(a.target) : '';
   const w = num(a.weight);
   if (w && Math.abs((lastWeight() || 0) - w) > 0.01) { S.body = S.body.filter(b => startOfDay(b.date) !== startOfDay(Date.now())); S.body.push({ id: uid(), date: Date.now(), w }); }
   const pid = uid();
@@ -435,7 +511,120 @@ function applyProgram(a) {
   });
   S.program = { id: pid, createdAt: Date.now(), answers: a, name: gen.name, split: gen.split, sessions, tips: gen.tips };
   S.settings.weekGoal = a.days.length;
+  S.onboarded = true;
   save();
+}
+
+/* ===== Recherche de salles (OpenStreetMap) ===== */
+const FR_BBOX = '-5.6,41.2,9.8,51.2';
+function gymSearchHTML() {
+  const g = ui.gs;
+  return `<div class="search-box">${ic('pin')}<input id="gsq" data-in="gsQ" value="${esc(g.q)}" placeholder="Ex : Basic-Fit Lyon, Fitness Park Lille…" autocomplete="off" enterkeyhint="search"/></div>
+    <button class="btn" style="margin-top:10px" data-a="gsNear">${ic('map')} Salles autour de moi</button>
+    <div id="gsRes">${gymResultsHTML()}</div>`;
+}
+function gymResultsHTML() {
+  const g = ui.gs, mine = S.gyms;
+  let h = '';
+  if (g.ctx === 'wz' && mine.length) h += `<p class="eyebrow" style="margin:18px 4px 8px">Tes salles</p><div class="list">${mine.map(x => `<div class="item"><span class="cb on">${ic('check')}</span><div class="grow"><b class="ell" style="display:block">${esc(x.name)}</b><p class="tiny muted ell">${esc(x.address || '')}</p></div>${x.fav ? '<span class="tag g">Principale</span>' : `<button class="tag" data-a="gsFav" data-id="${x.id}">Principale ?</button>`}<button class="dim" data-a="gsRemove" data-id="${x.id}" style="padding:4px 6px">✕</button></div>`).join('')}</div>`;
+  if (g.loading) h += `<div class="empty small"><div class="spinner"></div>Recherche en cours…</div>`;
+  else if (g.msg) h += `<p class="small muted center" style="margin-top:16px">${g.msg}</p>`;
+  if (!g.loading && g.res.length) h += `<p class="eyebrow" style="margin:18px 4px 8px">${plural(g.res.length, 'résultat')}</p><div class="list">${g.res.map((r, i) => {
+    const added = mine.some(x => x.osm && x.osm === r.osm);
+    return `<button class="item" data-a="gsPick" data-i="${i}"><span class="ico v">${ic('dumbbell')}</span><div class="grow"><b class="ell" style="display:block">${esc(r.name)}</b><p class="tiny muted ell">${esc([r.address, r.city].filter(Boolean).join(', ') || 'Adresse non renseignée')}${r.d != null ? ' · ' + (r.d < 1000 ? Math.round(r.d) + ' m' : fmtN(r.d / 1000, 1) + ' km') : ''}</p></div>${added ? '<span class="tag ok">✓ Ajoutée</span>' : `<span class="tag g">+ Ajouter</span>`}</button>`;
+  }).join('')}</div>`;
+  if (g.q.length >= 3 || g.res.length || g.msg) h += `<button class="btn ghost small" style="margin-top:8px;color:var(--fg2)" data-a="gymManual">Je ne la trouve pas : l'ajouter à la main</button>`;
+  h += `<p class="tiny dim center" style="margin-top:14px">Données © contributeurs OpenStreetMap</p>`;
+  return h;
+}
+function gsRefresh() { const el = $('#gsRes'); if (el) el.innerHTML = gymResultsHTML(); const nb = $('.wz-foot [data-a="wzNext"]'); if (nb && ui.wz && wzSteps(ui.wz.a, ui.wz.onb)[ui.wz.step] === 'gym') nb.textContent = S.gyms.length ? 'Continuer' : 'Passer'; }
+let gsTimer = null, gsSeq = 0;
+function gsQueue() { clearTimeout(gsTimer); gsTimer = setTimeout(() => gsSearch(ui.gs.q), 450); }
+async function gsSearch(q) {
+  q = q.trim();
+  if (q.length < 3) { ui.gs.res = []; ui.gs.msg = ''; ui.gs.loading = false; return gsRefresh(); }
+  const seq = ++gsSeq;
+  ui.gs.loading = true; ui.gs.msg = ''; gsRefresh();
+  try {
+    let url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=15&lang=fr&osm_tag=leisure:fitness_centre&osm_tag=leisure:sports_centre&bbox=${FR_BBOX}`;
+    if (ui.gs.pos) url += `&lat=${ui.gs.pos.lat}&lon=${ui.gs.pos.lng}`;
+    const r = await fetch(url); if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    if (seq !== gsSeq) return;
+    ui.gs.res = (data.features || []).filter(f => f.properties && f.properties.name).map(f => {
+      const p = f.properties, [lng, lat] = f.geometry.coordinates;
+      return { name: p.name, address: [p.housenumber, p.street].filter(Boolean).join(' '), city: [p.postcode, p.city].filter(Boolean).join(' '), lat, lng, osm: (p.osm_type || 'N') + p.osm_id, d: ui.gs.pos ? dist(ui.gs.pos, { lat, lng }) : null };
+    });
+    ui.gs.msg = ui.gs.res.length ? '' : 'Aucune salle trouvée. Essaie avec la ville (ex : « Basic-Fit Nantes »).';
+  } catch (e) { if (seq !== gsSeq) return; ui.gs.res = []; ui.gs.msg = 'Recherche impossible pour le moment (connexion ?). Tu peux ajouter ta salle à la main.'; }
+  ui.gs.loading = false; gsRefresh();
+}
+function osmToGym(el) {
+  const t = el.tags || {}, lat = el.lat ?? (el.center && el.center.lat), lng = el.lon ?? (el.center && el.center.lon);
+  return { name: t.name || t.brand || 'Salle de sport', address: [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), city: [t['addr:postcode'], t['addr:city']].filter(Boolean).join(' '), lat, lng, osm: el.type[0].toUpperCase() + el.id, tags: t };
+}
+async function overpass(q) {
+  const r = await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(`[out:json][timeout:20];${q}`));
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).elements || [];
+}
+function gsNear() {
+  if (!navigator.geolocation) { ui.gs.msg = 'Localisation indisponible sur cet appareil.'; return gsRefresh(); }
+  const seq = ++gsSeq;
+  ui.gs.loading = true; ui.gs.msg = ''; gsRefresh();
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const me = { lat: pos.coords.latitude, lng: pos.coords.longitude }; ui.gs.pos = me;
+    try {
+      const els = await overpass(`(nwr["leisure"="fitness_centre"](around:5000,${me.lat},${me.lng});nwr["leisure"="sports_centre"]["sport"~"fitness|crossfit|bodybuilding|weightlifting"](around:5000,${me.lat},${me.lng}););out center tags 60;`);
+      if (seq !== gsSeq) return;
+      ui.gs.res = els.map(osmToGym).filter(g => g.lat && g.tags.name).map(g => ({ ...g, d: dist(me, g) })).sort((a, b) => a.d - b.d).slice(0, 25);
+      ui.gs.msg = ui.gs.res.length ? '' : 'Aucune salle trouvée à moins de 5 km.';
+    } catch (e) { ui.gs.res = []; ui.gs.msg = 'Recherche impossible pour le moment (connexion ?).'; }
+    ui.gs.loading = false; gsRefresh();
+  }, () => { ui.gs.loading = false; ui.gs.msg = 'Autorise la localisation pour voir les salles autour de toi (Réglages › Confidentialité › Service de localisation).'; gsRefresh(); }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+}
+function parseHours(oh) {
+  if (!oh) return {};
+  if (/24\/7/.test(oh)) return { open: '00:00', close: '23:59', openWe: '00:00', closeWe: '23:59' };
+  const D = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], out = {};
+  for (const rule of oh.split(';').map(s => s.trim())) {
+    const m = rule.match(/^([A-Za-z,\-\s]+?)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/); if (!m) continue;
+    const days = new Set();
+    m[1].split(',').forEach(part => { const [a, b] = part.trim().split('-'); const i = D.indexOf(a), j = b ? D.indexOf(b) : i; if (i < 0 || j < 0) return; for (let k = i; ; k = (k + 1) % 7) { days.add(k); if (k === j) break; } });
+    const pad = s => s.padStart(5, '0');
+    if ([0, 1, 2, 3, 4].some(d => days.has(d)) && !out.open) { out.open = pad(m[2]); out.close = pad(m[3]); }
+    if ([5, 6].some(d => days.has(d)) && !out.openWe) { out.openWe = pad(m[2]); out.closeWe = pad(m[3]); }
+  }
+  return out;
+}
+function applyTags(g, t) {
+  if (!t) return;
+  Object.assign(g, Object.fromEntries(Object.entries(parseHours(t.opening_hours)).filter(([k]) => !g[k])));
+  if (t.website && !g.website) g.website = t.website;
+  if ((t.phone || t['contact:phone']) && !g.phone) g.phone = t.phone || t['contact:phone'];
+}
+async function gsPick(i) {
+  const r = ui.gs.res[i]; if (!r) return;
+  let g = S.gyms.find(x => x.osm && x.osm === r.osm);
+  if (!g) {
+    g = { id: uid(), name: r.name, address: [r.address, r.city].filter(Boolean).join(', '), lat: r.lat, lng: r.lng, osm: r.osm, fav: !S.gyms.length };
+    applyTags(g, r.tags);
+    S.gyms.push(g); save(); toast(`${r.name} ajoutée ✓`);
+  }
+  gsRefresh();
+  if (ui.gs.ctx === 'sheet') { closeSheet(true); go({ type: 'gym', id: g.id }); }
+  if (!r.tags && r.osm) {
+    try {
+      const type = { N: 'node', W: 'way', R: 'relation' }[r.osm[0]];
+      const els = await overpass(`${type}(${r.osm.slice(1)});out center tags;`);
+      if (els[0]) { applyTags(g, els[0].tags); save(); if (page() && page().type === 'gym') render(); }
+    } catch (e) {}
+  }
+}
+function openGymSearch() {
+  ui.gs = { q: '', res: [], loading: false, msg: '', ctx: 'sheet', pos: ui.gs && ui.gs.pos };
+  openSheet('Ajouter une salle', `<p class="small muted" style="margin-bottom:12px">Cherche parmi toutes les salles de France : tape le nom et la ville.</p>${gymSearchHTML()}`);
+  setTimeout(() => { const i = $('#gsq'); if (i) i.focus(); }, 350);
 }
 
 /* ================= Workout views ================= */
@@ -449,6 +638,7 @@ function viewWorkout(w, mode) {
   h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:4px"><button class="tag ${w.gymId === 'home' ? 'home' : 'gym'}" data-a="pickLoc">${locLabel(w) || '📍 Choisir le lieu'} ▾</button><span class="tag" id="wkstats">${wkStatsLine(w)}</span></div>`;
   if (!isActive) h += `<div class="grid2" style="margin-top:12px"><label class="field"><span>Début</span><input type="datetime-local" data-in="wkStart" value="${toLocalInput(w.start)}"/></label><label class="field"><span>Durée (min)</span><input inputmode="numeric" data-in="wkDur" value="${Math.round(((w.end || w.start) - w.start) / 60000)}"/></label></div>`;
   h += `</div>`;
+  if (isActive && !S.tips.wk) h += `<div class="card flat tipcard"><p><b>👋 Comment ça marche</b></p><ol><li>Écris le <b>poids</b> et le nombre de <b>reps</b> (les chiffres grisés sont pré-remplis : touche directement ✓ s'ils te vont).</li><li>Touche <b>✓</b> quand la série est finie : le chrono de repos démarre.</li><li>Le <b>💡</b> te dit quoi viser pour progresser. Touche <b>Terminer</b> à la fin.</li></ol><button class="btn sm primary" data-a="tipOk" data-k="wk">Compris</button></div>`;
   if (!w.entries.length) h += `<div class="empty"><div class="big">🏋️</div>Ajoute ton premier exercice.</div>`;
   h += w.entries.map(e => entryBlock(w, e)).join('');
   h += `<div style="margin-top:20px" class="stack"><button class="btn" data-a="wkAddEx">${ic('plus')} Ajouter un exercice</button>
@@ -668,7 +858,7 @@ function viewProfile() {
     <label class="field"><span>Objectif</span><select data-in="profile:goal">${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${p.goal === k ? 'selected' : ''}>${g.em} ${g.label}</option>`).join('')}</select></label></div>`;
   h += `<p class="small muted" style="margin-top:12px">Poids actuel : <b>${lastWeight() ? fmtN(lastWeight(), 1) + ' ' + U() : '–'}</b> · <button class="link small" data-a="openBody">Mettre à jour</button></p>`;
   if (m) h += `<div class="card" style="margin-top:16px"><p class="eyebrow">Besoins estimés</p><div class="grid2" style="margin-top:10px"><div><span class="small muted">Métabolisme de base</span><div class="display" style="font-weight:800;font-size:20px">${fmtN(m.bmr, 0)} kcal</div></div><div><span class="small muted">Dépense totale</span><div class="display" style="font-weight:800;font-size:20px">${fmtN(m.tdee, 0)} kcal</div></div></div></div>`;
-  h += `<div class="stack" style="margin-top:16px"><button class="btn" data-a="startWizard">${ic('sparkle')} ${S.program ? 'Refaire mon programme' : 'Créer mon programme'}</button></div>`;
+  h += `<div class="stack" style="margin-top:16px"><button class="btn" data-a="redoOnb">${ic('sparkle')} Refaire le questionnaire complet</button></div>`;
   return h;
 }
 function viewSettings() {
@@ -698,7 +888,9 @@ function viewGym(g) {
   if (st) h += `<p class="small" style="margin:-10px 0 14px;color:${st.open ? 'var(--green)' : 'var(--red)'};font-weight:600">● ${st.txt}</p>`;
   h += `<div class="grid3"><div class="stat"><b>${ws.length}</b><span>Séances</span></div><div class="stat"><b style="font-size:18px">${ws[0] ? relDay(ws[0].start).replace('il y a ', '') : '–'}</b><span>Dernière</span></div><div class="stat"><b>${Math.round(ws.reduce((a, w) => a + ((w.end || w.start) - w.start), 0) / 36e5)} h</b><span>Passées ici</span></div></div>`;
   h += `<div class="grid2" style="margin-top:12px"><button class="btn" data-a="gymMaps" data-id="${g.id}">${ic('map')} Itinéraire</button><button class="btn" data-a="gymLocate" data-id="${g.id}">${ic('pin')} ${g.lat ? 'Position ✓' : 'Ma position'}</button></div>`;
-  h += `<p class="tiny dim" style="margin:8px 4px 0">« Ma position » : appuie dessus quand tu es à la salle, l'appli la reconnaîtra automatiquement à tes prochaines séances.</p>`;
+  if (g.website || g.phone) h += `<div class="grid2" style="margin-top:10px">${g.website ? `<a class="btn" href="${esc(/^https?:/.test(g.website) ? g.website : 'https://' + g.website)}" target="_blank" rel="noopener" style="text-decoration:none">🌐 Site web</a>` : ''}${g.phone ? `<a class="btn" href="tel:${esc(g.phone.replace(/\s/g, ''))}" style="text-decoration:none">📞 Appeler</a>` : ''}</div>`;
+  if (!g.lat) h += `<p class="tiny dim" style="margin:8px 4px 0">« Ma position » : appuie dessus quand tu es à la salle, l'appli la reconnaîtra automatiquement à tes prochaines séances.</p>`;
+  else h += `<p class="tiny dim" style="margin:8px 4px 0">📍 L'appli reconnaîtra cette salle automatiquement quand tu démarres une séance sur place.</p>`;
   h += `<h2>Infos</h2><div class="card stack">
     <label class="field"><span>Nom</span><input data-in="gym:${g.id}:name" value="${esc(g.name || '')}" placeholder="Nom de la salle"/></label>
     <label class="field"><span>Adresse</span><input data-in="gym:${g.id}:address" value="${esc(g.address || '')}" placeholder="Adresse"/></label>
@@ -817,7 +1009,7 @@ function ivTick() {
 function render() {
   document.documentElement.className = S.settings.theme === 'light' ? 'light' : S.settings.theme === 'auto' ? 'auto' : '';
   const p = page();
-  const focus = (S.active && ui.focus) || S.editing || (p && p.type === 'wizard');
+  const focus = (S.active && ui.focus) || S.editing || (p && (p.type === 'wizard' || p.type === 'ready'));
   document.body.classList.toggle('focus', !!focus);
   let h;
   if (S.editing) { const w = S.workouts.find(x => x.id === S.editing); if (!w) { S.editing = null; return render(); } h = viewWorkout(w, 'edit'); }
@@ -827,7 +1019,7 @@ function render() {
       routine: () => { const r = S.routines.find(x => x.id === p.id); return r ? viewRoutine(r) : null; },
       workout: () => { const w = S.workouts.find(x => x.id === p.id); return w ? viewWorkoutDetail(w) : null; },
       gym: () => { const g = gymById(p.id); return g ? viewGym(g) : null; },
-      exercise: () => viewExercise(ex(p.id)), wizard: () => ui.wz ? viewWizard() : null,
+      exercise: () => viewExercise(ex(p.id)), wizard: () => ui.wz ? viewWizard() : null, ready: () => S.program ? viewReady() : null,
       library: viewLibrary, calc1rm: viewCalc1rm, plates: viewPlates, timer: viewTimer, macros: viewMacros, bag: viewBag, interval: viewInterval,
       profile: viewProfile, settings: viewSettings, data: viewData,
     };
@@ -1057,6 +1249,7 @@ const A = {
   },
 
   startWizard: () => { closeSheet(true); startWizard(); },
+  redoOnb: () => { closeSheet(true); startWizard(null, true); },
   wzPick: el => {
     const a = ui.wz.a, k = el.dataset.k; let v = el.dataset.v; if (k === 'duration') v = +v;
     if (el.dataset.m) { const i = a[k].indexOf(v); i >= 0 ? a[k].splice(i, 1) : a[k].push(v); render(); return; }
@@ -1067,13 +1260,27 @@ const A = {
   wzDay: el => { const a = ui.wz.a, d = +el.dataset.d, i = a.days.indexOf(d); i >= 0 ? a.days.splice(i, 1) : a.days.push(d); render(); },
   wzLoc: el => { const a = ui.wz.a, d = el.dataset.d; a.dayLoc[d] = (a.dayLoc[d] || 'gym') === 'gym' ? 'home' : 'gym'; render(); },
   wzNext: () => {
-    const wz = ui.wz, a = wz.a, steps = wzSteps(a), st = steps[wz.step];
+    const wz = ui.wz, a = wz.a, steps = wzSteps(a, wz.onb), st = steps[wz.step];
     if (st === 'place' && a.place === 'both') { [...a.days].sort().forEach((d, i) => { if (!a.dayLoc[d]) a.dayLoc[d] = i % 2 ? 'home' : 'gym'; }); }
     if (wz.step < steps.length - 1) { wz.step++; render(); window.scrollTo(0, 0); }
   },
-  wzBack: () => { if (ui.wz.step > 0) { ui.wz.step--; render(); } else A.wzClose(); },
-  wzClose: () => { ui.wz = null; back(); },
-  wzGenerate: () => { applyProgram(ui.wz.a); ui.wz = null; R.stack = []; R.tab = 'program'; render(); window.scrollTo(0, 0); toast('Programme créé ✨'); },
+  wzBack: () => { if (ui.wz.step > 0) { ui.wz.step--; render(); window.scrollTo(0, 0); } else A.wzClose(); },
+  wzClose: () => { if (ui.wz && ui.wz.onb) return A.onbSkip(); ui.wz = null; back(); },
+  wzGenerate: () => { const onb = ui.wz.onb; applyProgram(ui.wz.a); ui.wz = null; R.tab = onb ? 'home' : 'program'; R.stack = onb ? [{ type: 'ready' }] : []; render(); window.scrollTo(0, 0); if (!onb) toast('Programme créé ✨'); },
+  wzInc: el => { const a = ui.wz.a, k = el.dataset.k, d = +el.dataset.d; let v = num(a[k]) || num(el.dataset.ph) || 0; v = Math.max(0, Math.round((v + d) * 2) / 2); a[k] = String(v); render(); },
+  onbSkip: () => { S.onboarded = true; save(); ui.wz = null; R.stack = []; R.tab = 'home'; render(); },
+  readyGo: () => { R.stack = []; R.tab = 'home'; render(); window.scrollTo(0, 0); },
+  gsNear: () => gsNear(),
+  gsPick: el => gsPick(+el.dataset.i),
+  gsFav: el => { S.gyms.forEach(g => g.fav = g.id === el.dataset.id); save(); gsRefresh(); },
+  gsRemove: el => { S.gyms = S.gyms.filter(g => g.id !== el.dataset.id); if (S.gyms.length && !S.gyms.some(g => g.fav)) S.gyms[0].fav = true; save(); gsRefresh(); },
+  gymManual: () => { const ctx = ui.gs.ctx; promptSheet('Ajouter ma salle', [{ k: 'name', label: 'Nom de la salle', value: ui.gs.q, ph: 'Ex. Basic-Fit République' }, { k: 'address', label: 'Adresse ou ville (optionnel)' }], v => {
+    if (!v.name.trim()) return toast('Nom requis');
+    const g = { id: uid(), name: v.name.trim(), address: v.address.trim(), fav: !S.gyms.length };
+    S.gyms.push(g); save(); if (ctx === 'sheet') go({ type: 'gym', id: g.id }); else { render(); toast(g.name + ' ajoutée ✓'); }
+  }); },
+  tipOk: el => { S.tips[el.dataset.k] = true; save(); render(); },
+  installHelp: () => openSheet('Installer l\'appli', `<div class="stack small"><div class="tip"><span class="em">1️⃣</span><p>Ouvre l'appli dans <b>Safari</b>.</p></div><div class="tip"><span class="em">2️⃣</span><p>Appuie sur le bouton <b>Partager</b> (le carré avec une flèche vers le haut).</p></div><div class="tip"><span class="em">3️⃣</span><p>Choisis <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</p></div><p class="muted" style="margin-top:12px">L'appli s'ouvrira en plein écran et marchera même sans réseau.</p></div>`),
   programMenu: () => menu('Programme', [
     { label: 'Modifier mes réponses', fn: () => startWizard(S.program.answers) },
     { label: 'Nouveau questionnaire', fn: () => startWizard() },
@@ -1209,11 +1416,7 @@ const A = {
   set: el => { S.settings[el.dataset.k] = el.dataset.v; save(); render(); },
   toggle: el => { S.settings[el.dataset.k] = !S.settings[el.dataset.k]; save(); render(); updateWake(); },
 
-  newGym: () => promptSheet('Nouvelle salle', [{ k: 'name', label: 'Nom de la salle', ph: 'Ex. Basic-Fit République' }, { k: 'address', label: 'Adresse (optionnel)' }], v => {
-    if (!v.name.trim()) return toast('Nom requis');
-    const g = { id: uid(), name: v.name.trim(), address: v.address.trim(), fav: !S.gyms.length };
-    S.gyms.push(g); save(); go({ type: 'gym', id: g.id });
-  }),
+  newGym: () => openGymSearch(),
   openGym: el => { closeSheet(true); go({ type: 'gym', id: el.dataset.id }); },
   gymFav: el => { S.gyms.forEach(g => g.fav = g.id === el.dataset.id); save(); render(); toast('Salle principale ⭐'); },
   gymMaps: el => { const g = gymById(el.dataset.id); location.href = g.lat ? `https://maps.apple.com/?daddr=${g.lat},${g.lng}&q=${encodeURIComponent(g.name)}` : `https://maps.apple.com/?q=${encodeURIComponent(g.address || g.name)}`; },
@@ -1288,6 +1491,7 @@ document.addEventListener('input', ev => {
   else if (k === 'histFilter') { ui.histFilter = el.value; $('#histList').innerHTML = historyList(sortedWorkouts()); }
   else if (k === 'exSearch') { ui.exSearch = el.value; $('#libList').innerHTML = libList(); }
   else if (k === 'pickQ') { picker.q = el.value; renderPicker(); }
+  else if (k === 'gsQ') { ui.gs.q = el.value; gsQueue(); }
   else if (k === 'calc1') calc1Out();
   else if (k === 'plates') platesOut();
 });
@@ -1296,6 +1500,8 @@ document.addEventListener('focusin', ev => { if (ev.target.matches('.sets input'
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter') return;
   if (ev.target.id === 'bagIn') return A.bagAdd();
+  if (ev.target.id === 'gsq') { clearTimeout(gsTimer); gsSearch(ui.gs.q); ev.target.blur(); return; }
+  if (ev.target.matches('.big-text, .bignum input')) { ev.target.blur(); return A.wzNext(); }
   if (!ev.target.matches('.sets input')) return;
   ev.preventDefault(); const all = [...document.querySelectorAll('.sets input')]; const n = all[all.indexOf(ev.target) + 1]; n ? n.focus() : ev.target.blur();
 });
@@ -1305,4 +1511,5 @@ document.addEventListener('touchmove', ev => { if (dragY == null) return; const 
 document.addEventListener('touchend', ev => { if (dragY == null) return; const sh = $('.sheet'); const dy = ev.changedTouches[0].clientY - dragY; dragY = null; if (!sh) return; sh.style.transition = ''; if (dy > 90) { picker = null; closeSheet(); } else sh.style.transform = ''; });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-render(); updateWake();
+if (!S.onboarded && !S.active) startWizard(null, true); else render();
+updateWake();

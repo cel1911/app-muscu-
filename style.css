@@ -310,3 +310,47 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .cb svg { width: 16px; height: 16px; }
 .fade-in { animation: fade .25s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ===== Accueil guidé ===== */
+.welcome { min-height: calc(100dvh - var(--safe-t) - 40px); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; padding: 20px 4px 120px; }
+.blob { position: fixed; width: 520px; height: 520px; left: 50%; top: -220px; transform: translateX(-50%); border-radius: 50%; z-index: -1; pointer-events: none;
+  background: radial-gradient(circle at 30% 40%, rgba(255, 154, 61, .45), transparent 55%), radial-gradient(circle at 70% 60%, rgba(255, 45, 149, .4), transparent 55%); filter: blur(30px); animation: blob 9s ease-in-out infinite alternate; }
+@keyframes blob { from { transform: translateX(-50%) scale(1) rotate(0deg); } to { transform: translateX(-50%) scale(1.15) rotate(25deg); } }
+.logo { width: 96px; height: 96px; border-radius: 30px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 18px 50px rgba(255, 60, 100, .45); margin-bottom: 26px; }
+.logo svg { width: 54px; height: 54px; stroke-width: 2.2; }
+.welcome-title { font-size: 42px; line-height: 1.05; letter-spacing: -0.04em; }
+.feats { width: 100%; margin-top: 30px; display: grid; gap: 10px; text-align: left; }
+.feat { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 20px; background: var(--card-bg); border: 1px solid var(--line); }
+.feat b { display: block; font-weight: 650; }
+.feat small { display: block; color: var(--fg2); font-size: 13px; margin-top: 2px; }
+.welcome-foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(var(--safe-b) + 14px); background: linear-gradient(180deg, transparent, var(--bg) 35%); max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 4px; z-index: 15; }
+.wz-em { font-size: 46px; margin-bottom: 10px; line-height: 1; }
+.big-text { margin-top: 28px; font-size: 26px; font-weight: 700; padding: 18px 20px; border-radius: 20px; text-align: center; font-family: var(--round); }
+.bignum { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 40px; }
+.bignum-field { display: flex; align-items: baseline; gap: 6px; border-bottom: 3px solid var(--s3); padding: 0 6px 6px; transition: border-color .2s; }
+.bignum-field:focus-within { border-color: var(--a); }
+.bignum-field input { width: 130px; background: transparent; border: 0; padding: 0; font-family: var(--round); font-size: 60px; font-weight: 800; text-align: center; letter-spacing: -0.04em; border-radius: 0; }
+.bignum-field input:focus { border: 0; }
+.bignum-field input::placeholder { color: var(--fg3); opacity: .5; }
+.bignum-field span { font-size: 20px; color: var(--fg2); font-weight: 700; }
+.stepper { width: 54px; height: 54px; border-radius: 50%; background: var(--s2); border: 1px solid var(--line); font-size: 28px; font-weight: 500; color: var(--fg); flex: none; }
+.stepper:active { transform: scale(.92); background: var(--s3); }
+.radio { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--fg3); flex: none; position: relative; }
+.opt.on .radio { border-color: transparent; background: var(--grad); }
+.opt.on .radio::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #fff; }
+.opts.two .opt .radio { display: none; }
+/* Recherche de salles */
+.search-box { display: flex; align-items: center; gap: 10px; background: var(--s3); border-radius: 16px; padding: 0 14px; margin-top: 22px; border: 1.5px solid transparent; }
+.search-box:focus-within { border-color: var(--a); }
+.search-box svg { width: 20px; height: 20px; color: var(--fg3); }
+.search-box input { background: transparent; padding: 15px 0; font-size: 17px; border: 0; }
+.search-box input:focus { border: 0; }
+.spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--s3); border-top-color: var(--a); margin: 0 auto 10px; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Aides */
+.tipcard { margin-top: 14px; background: var(--grad-soft); border-color: rgba(255, 95, 74, .25); }
+.tipcard ol { margin: 10px 0 12px; padding-left: 20px; color: var(--fg2); font-size: 14px; line-height: 1.5; }
+.tipcard li + li { margin-top: 6px; }
+.start-card { margin-bottom: 14px; }
+.start-item { width: 100%; padding: 9px 0; text-align: left; font-size: 15px; }
+.start-item:disabled { cursor: default; }
