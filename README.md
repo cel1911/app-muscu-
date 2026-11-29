@@ -1,2 +1,26 @@
-# app-muscu-
-App muscu 
+# Muscu
+
+Appli de musculation perso, minimaliste, pour iPhone (web app installable, fonctionne hors ligne).
+Toutes les données restent sur le téléphone (localStorage).
+
+## Installer sur iPhone
+1. Ouvrir l'URL GitHub Pages du dépôt dans **Safari**.
+2. Bouton Partager → **Sur l'écran d'accueil**.
+3. Lancer « Muscu » depuis l'icône : plein écran, hors ligne.
+
+## Fonctionnalités
+- **Séances** : routines (Push / Pull / Legs fournies, modifiables), séance libre, chrono de séance
+- **Saisie rapide** : charge × reps, valeurs de la séance précédente pré-remplies, séries d'échauffement / drop set / échec, notes par exercice et par séance
+- **Repos automatique** après chaque série, ±15 s, son à la fin, réglable par exercice
+- **Records** détectés automatiquement (1RM estimé, charge max, reps)
+- **Historique** : calendrier 16 semaines, recherche, modification, « refaire cette séance »
+- **Progrès** : volume et fréquence hebdo, répartition par muscle, courbes par exercice, meilleures charges par reps
+- **Poids corporel** avec courbe
+- **Outils** : calculateur 1RM (+ pourcentages), calculateur de disques, chrono libre
+- **~80 exercices** + exercices perso (poids×reps, poids du corps, durée)
+- **Sauvegarde** : export / import JSON, export CSV
+- Thème sombre / clair / auto, écran maintenu allumé en séance
+
+## Développement
+Aucune dépendance ni build : `python3 -m http.server` puis ouvrir http://localhost:8000.
+Après une modification, incrémenter `VERSION` dans `sw.js`.

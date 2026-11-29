@@ -1,0 +1,98 @@
+// Bibliothèque d'exercices par défaut. kind: w = poids×reps, r = reps (lest optionnel), t = durée (s)
+const MUSCLES = ['Pectoraux', 'Dos', 'Épaules', 'Biceps', 'Triceps', 'Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Abdos', 'Avant-bras', 'Cardio'];
+const EQUIP = ['Barre', 'Haltères', 'Machine', 'Poulie', 'Poids du corps', 'Kettlebell', 'Autre'];
+
+const DEFAULT_EXERCISES = [
+  // Pectoraux
+  ['Développé couché', 'Pectoraux', 'Barre'],
+  ['Développé incliné', 'Pectoraux', 'Barre'],
+  ['Développé décliné', 'Pectoraux', 'Barre'],
+  ['Développé couché haltères', 'Pectoraux', 'Haltères'],
+  ['Développé incliné haltères', 'Pectoraux', 'Haltères'],
+  ['Écarté haltères', 'Pectoraux', 'Haltères'],
+  ['Écarté poulie (vis-à-vis)', 'Pectoraux', 'Poulie'],
+  ['Pec deck', 'Pectoraux', 'Machine'],
+  ['Chest press', 'Pectoraux', 'Machine'],
+  ['Pompes', 'Pectoraux', 'Poids du corps', 'r'],
+  ['Dips', 'Pectoraux', 'Poids du corps', 'r'],
+  // Dos
+  ['Tractions', 'Dos', 'Poids du corps', 'r'],
+  ['Tractions supination', 'Dos', 'Poids du corps', 'r'],
+  ['Soulevé de terre', 'Dos', 'Barre'],
+  ['Rowing barre', 'Dos', 'Barre'],
+  ['Rowing haltère', 'Dos', 'Haltères'],
+  ['Rowing T-bar', 'Dos', 'Barre'],
+  ['Tirage vertical', 'Dos', 'Poulie'],
+  ['Tirage horizontal', 'Dos', 'Poulie'],
+  ['Pullover poulie', 'Dos', 'Poulie'],
+  ['Rowing machine', 'Dos', 'Machine'],
+  ['Shrugs', 'Dos', 'Haltères'],
+  ['Hyperextensions', 'Dos', 'Poids du corps', 'r'],
+  // Épaules
+  ['Développé militaire', 'Épaules', 'Barre'],
+  ['Développé haltères assis', 'Épaules', 'Haltères'],
+  ['Élévations latérales', 'Épaules', 'Haltères'],
+  ['Élévations latérales poulie', 'Épaules', 'Poulie'],
+  ['Oiseau', 'Épaules', 'Haltères'],
+  ['Face pull', 'Épaules', 'Poulie'],
+  ['Reverse pec deck', 'Épaules', 'Machine'],
+  ['Shoulder press', 'Épaules', 'Machine'],
+  ['Arnold press', 'Épaules', 'Haltères'],
+  // Biceps
+  ['Curl barre', 'Biceps', 'Barre'],
+  ['Curl barre EZ', 'Biceps', 'Barre'],
+  ['Curl haltères', 'Biceps', 'Haltères'],
+  ['Curl marteau', 'Biceps', 'Haltères'],
+  ['Curl incliné', 'Biceps', 'Haltères'],
+  ['Curl pupitre', 'Biceps', 'Machine'],
+  ['Curl poulie', 'Biceps', 'Poulie'],
+  // Triceps
+  ['Extension poulie corde', 'Triceps', 'Poulie'],
+  ['Extension poulie barre', 'Triceps', 'Poulie'],
+  ['Barre au front', 'Triceps', 'Barre'],
+  ['Développé couché prise serrée', 'Triceps', 'Barre'],
+  ['Extension nuque haltère', 'Triceps', 'Haltères'],
+  ['Extension overhead poulie', 'Triceps', 'Poulie'],
+  ['Dips banc', 'Triceps', 'Poids du corps', 'r'],
+  // Jambes
+  ['Squat', 'Quadriceps', 'Barre'],
+  ['Front squat', 'Quadriceps', 'Barre'],
+  ['Presse à cuisses', 'Quadriceps', 'Machine'],
+  ['Hack squat', 'Quadriceps', 'Machine'],
+  ['Leg extension', 'Quadriceps', 'Machine'],
+  ['Fentes', 'Quadriceps', 'Haltères'],
+  ['Squat bulgare', 'Quadriceps', 'Haltères'],
+  ['Goblet squat', 'Quadriceps', 'Kettlebell'],
+  ['Soulevé de terre roumain', 'Ischios', 'Barre'],
+  ['Leg curl allongé', 'Ischios', 'Machine'],
+  ['Leg curl assis', 'Ischios', 'Machine'],
+  ['Good morning', 'Ischios', 'Barre'],
+  ['Hip thrust', 'Fessiers', 'Barre'],
+  ['Abducteurs machine', 'Fessiers', 'Machine'],
+  ['Kickback poulie', 'Fessiers', 'Poulie'],
+  ['Mollets debout', 'Mollets', 'Machine'],
+  ['Mollets assis', 'Mollets', 'Machine'],
+  ['Mollets presse', 'Mollets', 'Machine'],
+  // Abdos
+  ['Crunch', 'Abdos', 'Poids du corps', 'r'],
+  ['Crunch poulie', 'Abdos', 'Poulie'],
+  ['Relevés de jambes suspendu', 'Abdos', 'Poids du corps', 'r'],
+  ['Gainage', 'Abdos', 'Poids du corps', 't'],
+  ['Gainage latéral', 'Abdos', 'Poids du corps', 't'],
+  ['Roue abdominale', 'Abdos', 'Autre', 'r'],
+  ['Russian twist', 'Abdos', 'Poids du corps', 'r'],
+  // Avant-bras
+  ['Curl poignets', 'Avant-bras', 'Barre'],
+  ['Farmer walk', 'Avant-bras', 'Haltères', 't'],
+  // Cardio
+  ['Course', 'Cardio', 'Autre', 't'],
+  ['Vélo', 'Cardio', 'Machine', 't'],
+  ['Rameur', 'Cardio', 'Machine', 't'],
+  ['Corde à sauter', 'Cardio', 'Autre', 't'],
+];
+
+const DEFAULT_ROUTINES = [
+  { name: 'Push', items: [['Développé couché', 4, '6-8', 150], ['Développé incliné haltères', 3, '8-10', 120], ['Développé militaire', 3, '8-10', 120], ['Élévations latérales', 4, '12-15', 60], ['Extension poulie corde', 3, '10-12', 60]] },
+  { name: 'Pull', items: [['Tractions', 4, '6-10', 120], ['Rowing barre', 4, '8-10', 120], ['Tirage horizontal', 3, '10-12', 90], ['Face pull', 3, '15', 60], ['Curl barre EZ', 3, '10', 60], ['Curl marteau', 3, '12', 60]] },
+  { name: 'Legs', items: [['Squat', 4, '5-8', 180], ['Soulevé de terre roumain', 3, '8-10', 150], ['Presse à cuisses', 3, '10-12', 120], ['Leg curl assis', 3, '12', 60], ['Mollets debout', 4, '12-15', 60]] },
+];
