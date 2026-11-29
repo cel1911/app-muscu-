@@ -8,6 +8,14 @@ Toutes les données restent sur le téléphone (localStorage).
 2. Bouton Partager → **Sur l'écran d'accueil**.
 3. Lancer « Muscu » depuis l'icône : plein écran, hors ligne.
 
+## Nouveautés v2
+- Nouveau design (dégradé orange → rose, cartes arrondies, barre d'onglets flottante)
+- **Programme sur mesure** : questionnaire (objectif, ancienneté, jours, durée, salle/maison/les deux, matériel, priorités, douleurs, cardio) → semaine complète générée
+- **Widgets** personnalisables sur l'accueil : séance du jour, semaine, série, eau, récupération musculaire, salle, poids, volume, records, calories, citation
+- **Salles de sport** : horaires (ouvert/fermé), code casier, abonnement et coût par séance, itinéraire Plans, détection automatique par GPS
+- Suggestions de progression en séance, séries d'échauffement auto
+- Chrono HIIT / Tabata / EMOM, calories & macros, mensurations, sac de sport, partage de séance
+
 ## Fonctionnalités
 - **Séances** : routines (Push / Pull / Legs fournies, modifiables), séance libre, chrono de séance
 - **Saisie rapide** : charge × reps, valeurs de la séance précédente pré-remplies, séries d'échauffement / drop set / échec, notes par exercice et par séance

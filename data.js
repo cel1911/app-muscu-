@@ -1,6 +1,6 @@
 // Bibliothèque d'exercices par défaut. kind: w = poids×reps, r = reps (lest optionnel), t = durée (s)
 const MUSCLES = ['Pectoraux', 'Dos', 'Épaules', 'Biceps', 'Triceps', 'Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Abdos', 'Avant-bras', 'Cardio'];
-const EQUIP = ['Barre', 'Haltères', 'Machine', 'Poulie', 'Poids du corps', 'Kettlebell', 'Autre'];
+const EQUIP = ['Barre', 'Haltères', 'Machine', 'Poulie', 'Poids du corps', 'Kettlebell', 'Élastiques', 'Banc', 'Autre'];
 
 const DEFAULT_EXERCISES = [
   // Pectoraux
@@ -89,7 +89,59 @@ const DEFAULT_EXERCISES = [
   ['Vélo', 'Cardio', 'Machine', 't'],
   ['Rameur', 'Cardio', 'Machine', 't'],
   ['Corde à sauter', 'Cardio', 'Autre', 't'],
+  ['Vélo elliptique', 'Cardio', 'Machine', 't'],
+  ['Marche inclinée tapis', 'Cardio', 'Machine', 't'],
+  ['Escaliers (stairmaster)', 'Cardio', 'Machine', 't'],
+  // Maison / poids du corps / élastiques
+  ['Floor press haltères', 'Pectoraux', 'Haltères'],
+  ['Pompes pieds surélevés', 'Pectoraux', 'Poids du corps', 'r'],
+  ['Pompes larges', 'Pectoraux', 'Poids du corps', 'r'],
+  ['Pompes diamant', 'Triceps', 'Poids du corps', 'r'],
+  ['Écarté élastique', 'Pectoraux', 'Élastiques'],
+  ['Tirage élastique', 'Dos', 'Élastiques'],
+  ['Rowing élastique', 'Dos', 'Élastiques'],
+  ['Rowing inversé (table)', 'Dos', 'Poids du corps', 'r'],
+  ['Superman', 'Dos', 'Poids du corps', 'r'],
+  ['Développé épaules élastique', 'Épaules', 'Élastiques'],
+  ['Pike push-up', 'Épaules', 'Poids du corps', 'r'],
+  ['Élévations latérales élastique', 'Épaules', 'Élastiques'],
+  ['Face pull élastique', 'Épaules', 'Élastiques'],
+  ['Y-raises au sol', 'Épaules', 'Poids du corps', 'r'],
+  ['Curl élastique', 'Biceps', 'Élastiques'],
+  ['Extension triceps élastique', 'Triceps', 'Élastiques'],
+  ['Squat poids du corps', 'Quadriceps', 'Poids du corps', 'r'],
+  ['Chaise (wall sit)', 'Quadriceps', 'Poids du corps', 't'],
+  ['Soulevé de terre roumain haltères', 'Ischios', 'Haltères'],
+  ['Soulevé de terre roumain unijambe', 'Ischios', 'Poids du corps', 'r'],
+  ['Leg curl glissé', 'Ischios', 'Poids du corps', 'r'],
+  ['Swing kettlebell', 'Fessiers', 'Kettlebell'],
+  ['Pont fessier', 'Fessiers', 'Poids du corps', 'r'],
+  ['Hip thrust haltère', 'Fessiers', 'Haltères'],
+  ['Mollets debout poids du corps', 'Mollets', 'Poids du corps', 'r'],
+  ['Relevés de jambes au sol', 'Abdos', 'Poids du corps', 'r'],
+  ['Dead bug', 'Abdos', 'Poids du corps', 'r'],
+  ['Mountain climbers', 'Cardio', 'Poids du corps', 't'],
+  ['Burpees', 'Cardio', 'Poids du corps', 'r'],
+  ['Jumping jacks', 'Cardio', 'Poids du corps', 't'],
+  ['Mobilité / étirements', 'Cardio', 'Poids du corps', 't'],
 ];
+
+const QUOTES = [
+  'La discipline bat la motivation.',
+  'Une rep de plus que la dernière fois.',
+  'Pas besoin d\'être parfait, juste régulier.',
+  'Le plus dur, c\'est de passer la porte.',
+  'Tu ne regretteras jamais une séance faite.',
+  'Petits progrès, grands résultats.',
+  'Ton seul adversaire, c\'est toi d\'hier.',
+  'Charge, mange, dors, répète.',
+  'La constance construit le physique.',
+  'Aujourd\'hui compte.',
+  'Fais-le fatigué. Fais-le quand même.',
+  'Le progrès, pas la perfection.',
+];
+
+const DEFAULT_BAG = ['Gourde', 'Serviette', 'Cadenas', 'Écouteurs', 'Badge / carte de la salle', 'Tenue de rechange', 'Chaussures', 'Shaker / protéines', 'Gel douche', 'Ceinture / straps'];
 
 const DEFAULT_ROUTINES = [
   { name: 'Push', items: [['Développé couché', 4, '6-8', 150], ['Développé incliné haltères', 3, '8-10', 120], ['Développé militaire', 3, '8-10', 120], ['Élévations latérales', 4, '12-15', 60], ['Extension poulie corde', 3, '10-12', 60]] },
