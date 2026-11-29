@@ -30,6 +30,30 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 save();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+/* ================= Natif (appli iOS Capacitor) ================= */
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function nat(plugin, method, opts = {}) {
+  if (!NATIVE || !window.Capacitor.nativePromise) return Promise.resolve(null);
+  try { return window.Capacitor.nativePromise(plugin, method, opts).catch(() => null); } catch (e) { return Promise.resolve(null); }
+}
+const haptic = (style = 'MEDIUM') => nat('Haptics', 'impact', { style });
+let notifAsked = false;
+function scheduleRestNotif(end) {
+  if (!NATIVE) return;
+  const go = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] }).then(() => nat('LocalNotifications', 'schedule', { notifications: [{ id: 1, title: 'Repos terminé 💪', body: 'C\'est reparti pour ta série suivante !', schedule: { at: new Date(end).toISOString(), allowWhileIdle: true } }] }));
+  if (!notifAsked) { notifAsked = true; nat('LocalNotifications', 'requestPermissions').then(go); } else go();
+}
+const cancelRestNotif = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] });
+async function shareFile(name, text, mime) {
+  if (NATIVE) {
+    const w = await nat('Filesystem', 'writeFile', { path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+    if (w && w.uri) { await nat('Share', 'share', { title: name, files: [w.uri] }); return; }
+  }
+  const file = new File([text], name, { type: mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
+
 /* ================= Helpers ================= */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -257,7 +281,7 @@ function viewHome() {
 }
 function startCard() {
   if (S.tips.startHidden) return '';
-  const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const standalone = NATIVE || navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const items = [[!!S.program, 'Crée ton programme', 'redoOnb'], [S.gyms.length > 0, 'Ajoute ta salle de sport', 'newGym'], [S.workouts.length > 0, 'Fais ta première séance', 'fab'], [S.body.length > 0, 'Note ton poids', 'openBody'], [standalone, 'Installe l\'appli sur ton écran d\'accueil', 'installHelp']];
   const done = items.filter(i => i[0]).length;
   if (done === items.length) return '';
@@ -475,7 +499,7 @@ function viewWelcome() {
       <div class="feat"><span class="ico b">${ic('pin')}</span><div><b>Ta salle de sport</b><small>Retrouve-la parmi les salles de France</small></div></div>
       <div class="feat"><span class="ico gr">${ic('stats')}</span><div><b>Tes progrès en un coup d'œil</b><small>Records, poids, séances, récupération</small></div></div>
     </div>
-    <div class="welcome-foot"><button class="btn primary" data-a="wzNext">Commencer</button><button class="btn ghost small muted" data-a="onbSkip">Plus tard</button></div></div>`;
+    <div class="welcome-foot"><button class="btn primary" data-a="wzNext">Commencer</button>${NATIVE ? '<button class="btn ghost small muted" data-a="import">J\'ai une sauvegarde à importer</button>' : ''}<button class="btn ghost small muted" data-a="onbSkip">Plus tard</button></div></div>`;
 }
 function viewReady() {
   const p = S.profile, tp = todayPlan(), m = macros(), g = favGym();
@@ -1008,6 +1032,7 @@ function ivTick() {
 /* ================= Render ================= */
 function render() {
   document.documentElement.className = S.settings.theme === 'light' ? 'light' : S.settings.theme === 'auto' ? 'auto' : '';
+  if (NATIVE) { const light = S.settings.theme === 'light' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches); if (render._sb !== light) { render._sb = light; nat('StatusBar', 'setStyle', { style: light ? 'LIGHT' : 'DARK' }); } }
   const p = page();
   const focus = (S.active && ui.focus) || S.editing || (p && (p.type === 'wizard' || p.type === 'ready'));
   document.body.classList.toggle('focus', !!focus);
@@ -1039,8 +1064,8 @@ function render() {
 let rest = null;
 try { rest = JSON.parse(localStorage.getItem(KEY + '.rest')); } catch (e) {}
 let restDoneAt = 0;
-function startRest(sec) { if (!sec || sec <= 0) return; rest = { end: Date.now() + sec * 1000, total: sec }; restDoneAt = 0; localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); renderRest(); }
-function stopRest() { rest = null; localStorage.removeItem(KEY + '.rest'); renderRest(); }
+function startRest(sec) { if (!sec || sec <= 0) return; rest = { end: Date.now() + sec * 1000, total: sec }; restDoneAt = 0; localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); }
+function stopRest() { if (rest && rest.end > Date.now()) cancelRestNotif(); rest = null; localStorage.removeItem(KEY + '.rest'); renderRest(); }
 function renderRest() {
   const el = $('#rest');
   document.body.classList.toggle('resting', !!rest);
@@ -1066,7 +1091,7 @@ function tone(f, d, at = 0) {
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
   o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + d + 0.02);
 }
-function beep() { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); tone(880, 0.15); tone(880, 0.15, 0.18); tone(1320, 0.2, 0.36); }
+function beep() { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); nat('Haptics', 'notification', { type: 'SUCCESS' }); tone(880, 0.15); tone(880, 0.15, 0.18); tone(1320, 0.2, 0.36); }
 setInterval(() => {
   if (rest) renderRest();
   if (iv) ivTick();
@@ -1297,7 +1322,7 @@ const A = {
       if (s.r === '' && s.phr) s.r = s.phr;
       if (s.r === '' || isNaN(num(s.r))) return toast(x.kind === 't' ? 'Indique la durée' : 'Indique le nombre de reps');
       s.done = true;
-      if (navigator.vibrate) navigator.vibrate(15);
+      if (navigator.vibrate) navigator.vibrate(15); haptic('MEDIUM');
       if (S.active && !S.editing && S.settings.autoRest) startRest(s.t === 'W' ? Math.min(60, e.rest ?? S.settings.rest) : (e.rest ?? S.settings.rest));
     } else s.done = false;
     save(); render();
@@ -1438,22 +1463,15 @@ const A = {
   ivPause: () => { if (!iv) return; if (iv.paused) { iv.end = Date.now() + iv.remain * 1000; iv.paused = false; } else { iv.remain = Math.max(0, (iv.end - Date.now()) / 1000); iv.paused = true; } ivRender(); },
   ivStop: () => { iv = null; ivRender(); updateWake(); },
 
-  restAdd: el => { if (!rest) return; rest.end += +el.dataset.s * 1000; rest.total = Math.max(rest.total + +el.dataset.s, 1); localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); renderRest(); },
+  restAdd: el => { if (!rest) return; rest.end += +el.dataset.s * 1000; rest.total = Math.max(rest.total + +el.dataset.s, 1); localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); },
   restSkip: () => stopRest(),
   freeRest: el => { unlockAudio(); startRest(+el.dataset.s); },
 
-  export: async () => {
-    const file = new File([JSON.stringify(S)], `muscu-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Sauvegarde muscu' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-  },
-  exportCsv: async () => {
+  export: () => shareFile(`muscu-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(S), 'application/json'),
+  exportCsv: () => {
     const rows = [['date', 'seance', 'lieu', 'exercice', 'muscle', 'serie', 'type', 'poids', 'reps', 'e1rm']];
     for (const w of sortedWorkouts().reverse()) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([new Date(w.start).toISOString(), w.name, locLabel(w).replace(/^\S+ /, ''), ex(e.exId).name, ex(e.exId).muscle, i + 1, s.t || 'N', s.w, s.r, fmtN(e1rm(num(s.w), num(s.r)), 1)]));
-    const csv = rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-    const file = new File([csv], `muscu-${new Date().toISOString().slice(0, 10)}.csv`, { type: 'text/csv' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    return shareFile(`muscu-${new Date().toISOString().slice(0, 10)}.csv`, rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
   },
   import: () => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
@@ -1461,7 +1479,7 @@ const A = {
       try {
         const d = JSON.parse(await inp.files[0].text());
         if (!d.exercises || !d.workouts) throw new Error();
-        confirmSheet('Importer cette sauvegarde ?', `${d.workouts.length} séances, ${d.exercises.length} exercices. Tes données actuelles seront remplacées.`, 'Importer', () => { S = d; migrate(); save(); R = { tab: 'home', stack: [] }; render(); toast('Sauvegarde importée'); });
+        confirmSheet('Importer cette sauvegarde ?', `${d.workouts.length} séances, ${d.exercises.length} exercices. Tes données actuelles seront remplacées.`, 'Importer', () => { S = d; migrate(); if (S.program || S.workouts.length) S.onboarded = true; save(); ui.wz = null; R = { tab: 'home', stack: [] }; render(); toast('Sauvegarde importée ✓'); });
       } catch (e) { toast('Fichier invalide'); }
     };
     inp.click();
@@ -1510,6 +1528,6 @@ document.addEventListener('touchstart', ev => { const h = ev.target.closest('.sh
 document.addEventListener('touchmove', ev => { if (dragY == null) return; const dy = ev.touches[0].clientY - dragY, sh = $('.sheet'); if (sh && dy > 0) { sh.style.transition = 'none'; sh.style.transform = `translateY(${dy}px)`; } }, { passive: true });
 document.addEventListener('touchend', ev => { if (dragY == null) return; const sh = $('.sheet'); const dy = ev.changedTouches[0].clientY - dragY; dragY = null; if (!sh) return; sh.style.transition = ''; if (dy > 90) { picker = null; closeSheet(); } else sh.style.transform = ''; });
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !NATIVE && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (!S.onboarded && !S.active) startWizard(null, true); else render();
 updateWake();
