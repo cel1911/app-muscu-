@@ -721,12 +721,15 @@ function openGymSearch() {
 }
 
 /* ================= Workout views ================= */
+const wkElapsed = w => ((w.pausedAt || Date.now()) - w.start - (w.pausedTotal || 0)) / 1000;
+const pauseIc = paused => paused ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
 function viewWorkout(w, mode) {
   const isActive = mode === 'active';
   let h = `<div class="wk-head">
     ${isActive ? `<button class="icon-btn" data-a="minimize" aria-label="Réduire">${ic('down')}</button><button class="btn sm wk-cancel" data-a="wkCancel">Annuler</button>` : `<button class="icon-btn" data-a="editCancel">${ic('left')}</button>`}
-    <div class="grow center"><div class="wk-clock" id="wkclock">${isActive ? fmtClock((Date.now() - w.start) / 1000) : 'Modification'}</div></div>
+    <div class="grow center">${isActive ? `<button class="wk-clock-btn ${w.pausedAt ? 'paused' : ''}" data-a="wkPause" aria-label="${w.pausedAt ? 'Reprendre' : 'Pause'}"><span class="wk-clock" id="wkclock">${fmtClock(wkElapsed(w))}</span><span class="wk-pause-ic">${pauseIc(w.pausedAt)}</span></button>` : '<div class="wk-clock">Modification</div>'}</div>
     <button class="btn sm primary" data-a="${isActive ? 'wkFinish' : 'editSave'}">${isActive ? 'Terminer' : 'Enregistrer'}</button></div>`;
+  if (isActive && w.pausedAt) h += `<div class="pause-card"><div class="pause-ic">${pauseIc(false)}</div><div class="grow"><b>Séance en pause</b><p class="tiny muted">Le chrono est arrêté depuis ${fmtClock((Date.now() - w.pausedAt) / 1000)}</p></div><button class="btn sm primary" data-a="wkPause">${pauseIc(true)} Reprendre</button></div>`;
   h += `<div style="margin-top:16px"><input class="wk-name" data-in="wkName" value="${esc(w.name)}" placeholder="Nom de la séance"/>`;
   h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:4px"><button class="tag ${w.gymId === 'home' ? 'home' : 'gym'}" data-a="pickLoc">${locLabel(w) || '📍 Choisir le lieu'} ▾</button><span class="tag" id="wkstats">${wkStatsLine(w)}</span></div>`;
   if (!isActive) h += `<div class="grid2" style="margin-top:12px"><label class="field"><span>Début</span><input type="datetime-local" data-in="wkStart" value="${toLocalInput(w.start)}"/></label><label class="field"><span>Durée (min)</span><input inputmode="numeric" data-in="wkDur" value="${Math.round(((w.end || w.start) - w.start) / 60000)}"/></label></div>`;
@@ -1109,6 +1112,7 @@ function render() {
   const p = page();
   const focus = (S.active && ui.focus) || S.editing || (p && (p.type === 'wizard' || p.type === 'ready'));
   document.body.classList.toggle('focus', !!focus);
+  document.body.classList.toggle('home', !focus && !p && R.tab === 'home');
   let h;
   if (S.editing) { const w = S.workouts.find(x => x.id === S.editing); if (!w) { S.editing = null; return render(); } h = viewWorkout(w, 'edit'); }
   else if (S.active && ui.focus) h = viewWorkout(S.active, 'active');
@@ -1124,7 +1128,7 @@ function render() {
     h = views[p.type] ? views[p.type]() : null;
     if (h == null) { R.stack.pop(); return render(); }
   } else h = ({ home: viewHome, program: viewProgram, exercises: () => viewLibrary(true), stats: viewStats, more: viewMore })[R.tab]();
-  if (S.active && !ui.focus && !S.editing) h = `<button class="card row" style="width:100%;margin-bottom:16px;background:var(--grad);color:#fff;border:0;padding:14px 18px" data-a="resume"><span class="grow" style="text-align:left;font-weight:700">● Séance en cours · ${esc(S.active.name)}</span><span class="num display" style="font-weight:800" id="wkclock2">${fmtClock((Date.now() - S.active.start) / 1000)}</span><span class="banner-x" data-a="wkCancel" role="button" aria-label="Annuler la séance">${ic('x')}</span></button>` + h;
+  if (S.active && !ui.focus && !S.editing) h = `<button class="card row" style="width:100%;margin-bottom:16px;background:var(--grad);color:#fff;border:0;padding:14px 18px" data-a="resume"><span class="grow" style="text-align:left;font-weight:700">${S.active.pausedAt ? '⏸ En pause' : '● Séance en cours'} · ${esc(S.active.name)}</span><span class="num display" style="font-weight:800" id="wkclock2">${fmtClock(wkElapsed(S.active))}</span><span class="banner-x" data-a="wkPause" role="button" aria-label="Pause">${pauseIc(S.active.pausedAt)}</span><span class="banner-x" data-a="wkCancel" role="button" aria-label="Annuler la séance">${ic('x')}</span></button>` + h;
   $('#app').innerHTML = h;
   const T = (t, i, l) => `<button class="tab ${R.tab === t ? 'on' : ''}" data-a="tab" data-t="${t}">${ic(i)}<span>${l}</span></button>`;
   $('#tabs').innerHTML = focus ? '' : T('home', 'home', 'Accueil') + T('program', 'program', 'Séances') + T('exercises', 'weights', 'Exercices') + T('stats', 'history', 'Historique') + T('more', 'user', 'Profil');
@@ -1168,7 +1172,7 @@ function beep() { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); nat
 setInterval(() => {
   if (rest) renderRest();
   if (iv) ivTick();
-  if (S.active) { const t = fmtClock((Date.now() - S.active.start) / 1000); const a = $('#wkclock'); if (a && !S.editing) a.textContent = t; const b = $('#wkclock2'); if (b) b.textContent = t; }
+  if (S.active) { const t = fmtClock(wkElapsed(S.active)); const a = $('#wkclock'); if (a && !S.editing) a.textContent = t; const b = $('#wkclock2'); if (b) b.textContent = t; }
 }, 200);
 let wakeLock = null;
 async function updateWake() {
@@ -1271,7 +1275,8 @@ function finishWorkout() {
   if (!w.entries.some(e => e.sets.some(s => s.done))) return confirmSheet('Séance vide', 'Aucune série validée. Supprimer la séance ?', 'Supprimer', () => { S.active = null; ui.focus = false; stopRest(); save(); render(); updateWake(); });
   w.entries.forEach(e => e.sets = e.sets.filter(s => s.done));
   w.entries = w.entries.filter(e => e.sets.length);
-  w.end = Date.now();
+  if (w.pausedAt) { w.pausedTotal = (w.pausedTotal || 0) + Date.now() - w.pausedAt; w.pausedAt = null; }
+  w.end = Date.now() - (w.pausedTotal || 0);
   let prs = 0;
   for (const e of w.entries) {
     const x = ex(e.exId), rec = exRecords(e.exId, w.id);
@@ -1394,6 +1399,7 @@ const A = {
     unlockAudio();
     const e = entry(el.dataset.e), s = e.sets[+el.dataset.i], x = ex(e.exId);
     if (!s.done) {
+      if (S.active && S.active.pausedAt && !S.editing) A.wkPause();
       if (s.w === '' && s.phw) s.w = s.phw;
       if (s.r === '' && s.phr) s.r = s.phr;
       if (s.r === '' || isNaN(num(s.r))) return toast(x.kind === 't' ? 'Indique la durée' : 'Indique le nombre de reps');
@@ -1434,6 +1440,19 @@ const A = {
     ]);
   },
   wkCancel: () => confirmSheet('Annuler la séance ?', `La séance « ${esc(S.active.name)} » sera supprimée et ne sera pas enregistrée dans ton historique.`, 'Oui, annuler la séance', () => { S.active = null; ui.focus = false; stopRest(); save(); render(); updateWake(); toast('Séance annulée'); }, 'Non, continuer'),
+  wkPause: () => {
+    const w = S.active; if (!w) return;
+    if (w.pausedAt) {
+      w.pausedTotal = (w.pausedTotal || 0) + Date.now() - w.pausedAt; w.pausedAt = null;
+      if (w.restLeft) { startRest(w.restLeft); rest.total = w.restTotal || w.restLeft; w.restLeft = null; }
+      toast('C\'est reparti 💪');
+    } else {
+      w.pausedAt = Date.now();
+      if (rest && rest.end > Date.now()) { w.restLeft = Math.ceil((rest.end - Date.now()) / 1000); w.restTotal = rest.total; } else w.restLeft = null;
+      stopRest(); toast('Séance en pause ⏸');
+    }
+    haptic('LIGHT'); save(); render(); updateWake();
+  },
   wkFinish: () => {
     const left = S.active.entries.reduce((a, e) => a + e.sets.filter(s => !s.done).length, 0);
     if (left) confirmSheet('Terminer la séance ?', `${plural(left, 'série')} non validée${left > 1 ? 's' : ''} ser${left > 1 ? 'ont' : 'a'} ignorée${left > 1 ? 's' : ''}.`, 'Terminer', finishWorkout);
