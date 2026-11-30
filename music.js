@@ -6,6 +6,10 @@
      - version web  : https://cel1911.github.io/app-muscu-/            */
 const SP_SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
 const SP_REDIRECT_NATIVE = 'fr.muscu.app://spotify';
+const SP_REDIRECT_WEB = 'https://cel1911.github.io/app-muscu-/';
+// Client ID intégré : si renseigné, la connexion se fait en un seul bouton (aucune clé à coller)
+const SP_DEFAULT_ID = '';
+const spId = () => (S.settings.spotifyId || SP_DEFAULT_ID || '').trim();
 const spRedirect = () => NATIVE ? SP_REDIRECT_NATIVE : location.origin + location.pathname.replace(/index\.html$/, '');
 let np = null, npAt = 0, npTimer = null, npBusy = false;
 
@@ -13,8 +17,8 @@ const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(
 function randStr(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a).slice(0, n); }
 
 async function spConnect() {
-  const id = (S.settings.spotifyId || '').trim();
-  if (!id) { toast('Colle d\'abord ton Client ID Spotify'); return go({ type: 'music' }); }
+  const id = spId();
+  if (!id) return spGuide();
   const verifier = randStr(64);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   // le verifier voyage aussi dans "state" : la page de retour peut s'ouvrir dans un autre contexte (PWA iOS)
@@ -34,7 +38,7 @@ async function spHandleRedirect(href) {
   if (!verifier) { toast('Connexion Spotify : recommence'); return true; }
   try {
     const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: spRedirect(), client_id: S.settings.spotifyId, code_verifier: verifier }) });
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: spRedirect(), client_id: spId(), code_verifier: verifier }) });
     const t = await r.json();
     if (!r.ok) throw new Error(t.error_description || t.error);
     S.spotify = { access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in - 60) * 1000 };
@@ -92,8 +96,8 @@ function musicCardHTML(compact) {
   if (!S.spotify) {
     if (compact) return '';
     const apps = [['Spotify', 'spotify://', '#1DB954'], ['Apple Music', 'music://', '#fa2d48'], ['Deezer', 'deezer://', '#a238ff'], ['YouTube Music', 'youtubemusic://', '#ff0000']];
-    return `<div class="row between"><div class="row" style="gap:12px"><span class="music-cover">${ic('music')}</span><div><h3>Ta musique</h3><p class="tiny muted">Connecte Spotify pour voir et piloter ta musique ici</p></div></div></div>
-      <button class="btn primary sm" style="width:100%;margin-top:14px;background:#1DB954;box-shadow:none" data-a="spSetup">Connecter Spotify</button>
+    return `<div class="row between"><div class="row" style="gap:12px"><span class="music-cover">${ic('music')}</span><div><h3>Ta musique</h3><p class="tiny muted">Vois et pilote ta musique Spotify ici</p></div></div></div>
+      <button class="btn sp-btn" data-a="spStart">${SP_LOGO} Se connecter avec Spotify</button>
       <div class="music-apps">${apps.map(([n, u, c]) => `<button class="music-app" data-a="openUrl" data-u="${u}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>`;
   }
   if (!np || np.none) {
@@ -119,6 +123,26 @@ function tickMusic() {
   if (np.playing && curProg() >= np.dur - 300) spPoll(true);
 }
 
+const SP_LOGO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-8.9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.2-.5 9.9 1.1.3.2.4.6.2.9zm1.2-2.8a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.1-1.2a.8.8 0 1 1-.5-1.5c3.7-1.1 8.3-.6 11.4 1.4.4.2.5.7.2 1zm.1-2.9C14.6 8.8 9.2 8.6 6.1 9.5a.9.9 0 1 1-.5-1.8c3.6-1.1 9.5-.9 13.2 1.3a.9.9 0 0 1-.9 1.7z"/></svg>';
+function spGuide() {
+  openSheet('Connecter Spotify', `<div class="sp-guide">
+    <p class="muted small" style="margin-bottom:14px">Spotify demande une petite configuration <b>une seule fois</b> (3 min). Ensuite, plus jamais.</p>
+    <div class="sp-step"><span class="sp-n">1</span><div class="grow"><b>Ouvre le site Spotify</b><p class="tiny muted">Connecte-toi avec ton compte Spotify habituel (e-mail + mot de passe, ou Apple/Google).</p>
+      <button class="btn sm sp-btn" style="margin-top:8px" data-a="openUrl" data-u="https://developer.spotify.com/dashboard/create">${SP_LOGO} Ouvrir Spotify</button></div></div>
+    <div class="sp-step"><span class="sp-n">2</span><div class="grow"><b>Remplis le formulaire</b><p class="tiny muted">Nom et description : <b>Muscu</b>. Dans <b>Redirect URIs</b>, colle ces 2 adresses (touche pour copier, puis « Add ») :</p>
+      <button class="copy-line" data-a="copyTxt" data-t="${SP_REDIRECT_NATIVE}">📋 ${SP_REDIRECT_NATIVE}</button>
+      <button class="copy-line" style="margin-top:6px" data-a="copyTxt" data-t="${SP_REDIRECT_WEB}">📋 ${SP_REDIRECT_WEB}</button>
+      <p class="tiny muted" style="margin-top:6px">Coche <b>Web API</b>, accepte les conditions, puis <b>Save</b>.</p></div></div>
+    <div class="sp-step"><span class="sp-n">3</span><div class="grow"><b>Copie le « Client ID » et reviens ici</b><p class="tiny muted">Il est affiché en haut de la page de ton appli Spotify (une suite de lettres et chiffres).</p>
+      <button class="btn primary" style="margin-top:10px" data-a="spPaste">📋 Coller et connecter</button>
+      <input id="spIdIn" style="margin-top:8px" placeholder="…ou colle le Client ID ici" autocomplete="off" autocapitalize="off" spellcheck="false"/></div></div></div>`);
+}
+async function spUseId(text) {
+  const m = String(text || '').match(/[0-9a-f]{32}/i);
+  if (!m) { toast('Client ID introuvable : copie-le depuis la page Spotify'); return; }
+  S.settings.spotifyId = m[0].toLowerCase(); save(); closeSheet(true); toast('Client ID enregistré ✓'); spConnect();
+}
+
 /* Widget accueil + page de réglage */
 WIDGETS.music.render = () => `<div class="w span2 music-v" data-music="full">${musicCardHTML(false)}</div>`;
 function viewMusic() {
@@ -133,7 +157,7 @@ function viewMusic() {
     <button class="copy-line" data-a="copyTxt" data-t="https://cel1911.github.io/app-muscu-/">https://cel1911.github.io/app-muscu-/</button>
     <div class="tip"><span class="em">3️⃣</span><p>Coche <b>Web API</b>, accepte les conditions et <b>Save</b>. Ouvre <b>Settings</b> et copie le <b>Client ID</b>.</p></div>
     <label class="field"><span>Client ID</span><input data-in="setting:spotifyId" value="${esc(id)}" placeholder="ex. 3f9a1c…" autocomplete="off" autocapitalize="off" spellcheck="false"/></label>
-    ${S.spotify ? `<button class="btn" data-a="spLogout">Déconnecter Spotify</button>` : `<button class="btn primary" style="background:#1DB954;box-shadow:none" data-a="spConnect">Connecter Spotify</button>`}
+    ${S.spotify ? `<button class="btn" data-a="spLogout">Déconnecter Spotify</button>` : `<button class="btn sp-btn" data-a="spStart">${SP_LOGO} Se connecter avec Spotify</button>`}
     <p class="tiny dim">Voir le titre en cours marche avec un compte gratuit. Mettre en pause / passer au suivant depuis l'appli demande <b>Spotify Premium</b> (règle de Spotify). Tes identifiants restent sur ton téléphone.</p></div>`;
   return h;
 }
@@ -141,6 +165,8 @@ function viewMusic() {
 /* Actions */
 Object.assign(A, {
   spSetup: () => go({ type: 'music' }),
+  spStart: () => spConnect(),
+  spPaste: async () => { const typed = ($('#spIdIn') || {}).value; if (typed && typed.trim()) return spUseId(typed); try { spUseId(await navigator.clipboard.readText()); } catch (e) { toast('Colle le Client ID dans le champ'); const i = $('#spIdIn'); if (i) i.focus(); } },
   spConnect: () => spConnect(),
   spLogout: () => { S.spotify = null; np = null; save(); render(); toast('Spotify déconnecté'); },
   spControl: el => spControl(el.dataset.k),
@@ -158,5 +184,6 @@ Object.assign(A, {
   setInterval(() => { if (S.spotify && document.querySelector('[data-music]')) spPoll(); }, 5000);
   setInterval(tickMusic, 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.spotify) spPoll(true); });
+  document.addEventListener('input', ev => { if (ev.target.id === 'spIdIn' && /[0-9a-f]{32}/i.test(ev.target.value)) spUseId(ev.target.value); });
 })();
 render();

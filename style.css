@@ -490,3 +490,8 @@ input:focus, select:focus, textarea:focus, .search-box:focus-within, .bignum-fie
 .np-wrap { margin-top: 14px; padding: 12px 14px; }
 .np-wrap:empty { display: none; }
 .copy-line { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--s3); font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #c4b5fd; word-break: break-all; }
+.sp-btn { background: #1DB954; color: #fff; box-shadow: 0 8px 22px rgba(29, 185, 84, .35); width: 100%; margin-top: 14px; font-weight: 700; }
+.sp-btn.sm { width: auto; margin-top: 8px; }
+.sp-step { display: flex; gap: 14px; padding: 14px 0; }
+.sp-step + .sp-step { border-top: 1px solid var(--line); }
+.sp-n { width: 30px; height: 30px; border-radius: 50%; background: var(--grad); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
