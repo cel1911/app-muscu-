@@ -495,3 +495,37 @@ input:focus, select:focus, textarea:focus, .search-box:focus-within, .bignum-fie
 .sp-step { display: flex; gap: 14px; padding: 14px 0; }
 .sp-step + .sp-step { border-top: 1px solid var(--line); }
 .sp-n { width: 30px; height: 30px; border-radius: 50%; background: var(--grad); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
+
+/* Image de fond en haut de l'appli */
+body::before { position: absolute; height: 600px; z-index: -1;
+  background: linear-gradient(180deg, rgba(11, 10, 19, .25) 0%, rgba(11, 10, 19, .35) 35%, rgba(11, 10, 19, .8) 72%, var(--bg) 100%), url("img/bg-top.jpg") center 68% / cover no-repeat; }
+body.focus::before { height: 300px; opacity: .55; }
+.st, .w, .card { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.hello, .hello-sub { text-shadow: 0 2px 14px rgba(0, 0, 0, .6); }
+.hello-sub { color: #d6d3e6; }
+
+/* Pause de séance */
+.wk-clock-btn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 14px; border-radius: 99px; background: var(--s2); border: 1px solid var(--line); }
+.wk-pause-ic { width: 26px; height: 26px; border-radius: 50%; background: rgba(167, 139, 250, .2); color: #c4b5fd; display: inline-flex; align-items: center; justify-content: center; }
+.wk-pause-ic svg { width: 14px; height: 14px; }
+.wk-clock-btn.paused { background: rgba(255, 207, 61, .12); border-color: rgba(255, 207, 61, .3); }
+.wk-clock-btn.paused .wk-clock { color: var(--yellow); animation: blink 1.4s ease-in-out infinite; }
+.wk-clock-btn.paused .wk-pause-ic { background: var(--yellow); color: #1a1400; }
+@keyframes blink { 50% { opacity: .45; } }
+.wk-head .btn.sm { padding: 0 12px; }
+.pause-card { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 14px; border-radius: 20px; background: rgba(255, 207, 61, .1); border: 1px solid rgba(255, 207, 61, .25); }
+.pause-ic { width: 40px; height: 40px; border-radius: 50%; background: var(--yellow); color: #1a1400; display: flex; align-items: center; justify-content: center; flex: none; }
+.pause-ic svg { width: 18px; height: 18px; }
+.pause-card .btn svg { width: 16px; height: 16px; }
+.banner-x svg[fill="currentColor"] { stroke: none; }
+body { background: transparent; }
+html { background: var(--bg); }
+/* Accueil : l'image en grand, le cavalier visible */
+body.home::before { height: min(150vw, 680px);
+  background: linear-gradient(180deg, rgba(11, 10, 19, .7) 0%, rgba(11, 10, 19, .15) 26%, rgba(11, 10, 19, 0) 50%, rgba(11, 10, 19, .55) 80%, var(--bg) 100%), url("img/bg-top.jpg") center top / 100% auto no-repeat; }
+body.home .home-top { margin-bottom: min(62vw, 300px); }
+body:not(.home)::before { opacity: .45; }
+body.home::before { height: 640px; background: linear-gradient(180deg, rgba(11, 10, 19, .65) 0%, rgba(11, 10, 19, .1) 22%, rgba(11, 10, 19, 0) 55%, rgba(11, 10, 19, .6) 82%, var(--bg) 100%), url("img/bg-top.jpg") center calc(-0.31 * min(100vw, 640px)) / 100% auto no-repeat; }
+body.home .home-top { margin-bottom: min(88vw, 360px); }
+body.home::before { height: calc(1.054 * min(100vw, 640px)); background: linear-gradient(180deg, rgba(11, 10, 19, .65) 0%, rgba(11, 10, 19, .1) 22%, rgba(11, 10, 19, 0) 50%, rgba(11, 10, 19, .45) 78%, var(--bg) 99%), url("img/bg-top.jpg") center calc(-0.31 * min(100vw, 640px)) / 100% auto no-repeat; }
+body.home .home-top { margin-bottom: min(78vw, 320px); }
