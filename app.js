@@ -710,7 +710,7 @@ function openGymSearch() {
 function viewWorkout(w, mode) {
   const isActive = mode === 'active';
   let h = `<div class="wk-head">
-    ${isActive ? `<button class="icon-btn" data-a="minimize" aria-label="Réduire">${ic('down')}</button>` : `<button class="icon-btn" data-a="editCancel">${ic('left')}</button>`}
+    ${isActive ? `<button class="icon-btn" data-a="minimize" aria-label="Réduire">${ic('down')}</button><button class="btn sm wk-cancel" data-a="wkCancel">Annuler</button>` : `<button class="icon-btn" data-a="editCancel">${ic('left')}</button>`}
     <div class="grow center"><div class="wk-clock" id="wkclock">${isActive ? fmtClock((Date.now() - w.start) / 1000) : 'Modification'}</div></div>
     <button class="btn sm primary" data-a="${isActive ? 'wkFinish' : 'editSave'}">${isActive ? 'Terminer' : 'Enregistrer'}</button></div>`;
   h += `<div style="margin-top:16px"><input class="wk-name" data-in="wkName" value="${esc(w.name)}" placeholder="Nom de la séance"/>`;
@@ -722,7 +722,7 @@ function viewWorkout(w, mode) {
   h += w.entries.map(e => entryBlock(w, e)).join('');
   h += `<div style="margin-top:20px" class="stack"><button class="btn" data-a="wkAddEx">${ic('plus')} Ajouter un exercice</button>
     <textarea data-in="wkNote" placeholder="Notes de séance (ressenti, énergie, sommeil…)">${esc(w.note || '')}</textarea>
-    ${isActive ? `<button class="btn ghost danger" data-a="wkCancel">Abandonner la séance</button>` : ''}</div>`;
+    ${isActive ? `<button class="btn ghost danger" data-a="wkCancel">Annuler la séance</button>` : ''}</div>`;
   return h;
 }
 function toLocalInput(t) { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
@@ -1106,7 +1106,7 @@ function render() {
     h = views[p.type] ? views[p.type]() : null;
     if (h == null) { R.stack.pop(); return render(); }
   } else h = ({ home: viewHome, program: viewProgram, exercises: () => viewLibrary(true), stats: viewStats, more: viewMore })[R.tab]();
-  if (S.active && !ui.focus && !S.editing) h = `<button class="card row" style="width:100%;margin-bottom:16px;background:var(--grad);color:#fff;border:0;padding:14px 18px" data-a="resume"><span class="grow" style="text-align:left;font-weight:700">● Séance en cours · ${esc(S.active.name)}</span><span class="num display" style="font-weight:800" id="wkclock2">${fmtClock((Date.now() - S.active.start) / 1000)}</span></button>` + h;
+  if (S.active && !ui.focus && !S.editing) h = `<button class="card row" style="width:100%;margin-bottom:16px;background:var(--grad);color:#fff;border:0;padding:14px 18px" data-a="resume"><span class="grow" style="text-align:left;font-weight:700">● Séance en cours · ${esc(S.active.name)}</span><span class="num display" style="font-weight:800" id="wkclock2">${fmtClock((Date.now() - S.active.start) / 1000)}</span><span class="banner-x" data-a="wkCancel" role="button" aria-label="Annuler la séance">${ic('x')}</span></button>` + h;
   $('#app').innerHTML = h;
   const T = (t, i, l) => `<button class="tab ${R.tab === t ? 'on' : ''}" data-a="tab" data-t="${t}">${ic(i)}<span>${l}</span></button>`;
   $('#tabs').innerHTML = focus ? '' : T('home', 'home', 'Accueil') + T('program', 'program', 'Séances') + T('exercises', 'weights', 'Exercices') + T('stats', 'history', 'Historique') + T('more', 'user', 'Profil');
@@ -1176,9 +1176,9 @@ function menu(title, items) {
   menu._items = items;
   openSheet(title, `<div class="list">${items.map((it, i) => `<button class="item" data-a="menuItem" data-i="${i}" style="${it.danger ? 'color:var(--red)' : ''}">${it.label}</button>`).join('')}</div>`);
 }
-function confirmSheet(title, msg, okLabel, fn) {
+function confirmSheet(title, msg, okLabel, fn, keepLabel = 'Annuler') {
   menu._items = [{ fn }];
-  openSheet(title, `<p class="muted" style="margin-bottom:16px">${msg}</p><div class="stack"><button class="btn danger" data-a="menuItem" data-i="0">${okLabel}</button><button class="btn" data-a="closeSheet">Annuler</button></div>`);
+  openSheet(title, `<p class="muted" style="margin-bottom:16px">${msg}</p><div class="stack"><button class="btn danger" data-a="menuItem" data-i="0">${okLabel}</button><button class="btn" data-a="closeSheet">${keepLabel}</button></div>`);
 }
 function promptSheet(title, fields, fn, extra = '') {
   promptSheet._fn = fn; promptSheet._fields = fields;
@@ -1414,7 +1414,7 @@ const A = {
       { label: '+ Ajouter une salle', fn: () => { ui.focus = false; A.newGym(); } },
     ]);
   },
-  wkCancel: () => confirmSheet('Abandonner la séance ?', 'Toutes les séries de cette séance seront perdues.', 'Abandonner', () => { S.active = null; ui.focus = false; stopRest(); save(); render(); updateWake(); }),
+  wkCancel: () => confirmSheet('Annuler la séance ?', `La séance « ${esc(S.active.name)} » sera supprimée et ne sera pas enregistrée dans ton historique.`, 'Oui, annuler la séance', () => { S.active = null; ui.focus = false; stopRest(); save(); render(); updateWake(); toast('Séance annulée'); }, 'Non, continuer'),
   wkFinish: () => {
     const left = S.active.entries.reduce((a, e) => a + e.sets.filter(s => !s.done).length, 0);
     if (left) confirmSheet('Terminer la séance ?', `${plural(left, 'série')} non validée${left > 1 ? 's' : ''} ser${left > 1 ? 'ont' : 'a'} ignorée${left > 1 ? 's' : ''}.`, 'Terminer', finishWorkout);
