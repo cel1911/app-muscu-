@@ -451,3 +451,6 @@ tr.done .check { background: var(--grad); color: #fff; }
 .pr { color: #fbbf24; }
 .opt.on { border-color: #8b5cf6; }
 input:focus, select:focus, textarea:focus, .search-box:focus-within, .bignum-field:focus-within { border-color: #8b5cf6; }
+.wk-cancel { background: rgba(255, 77, 94, .12); color: var(--red); }
+.banner-x { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .2); display: inline-flex; align-items: center; justify-content: center; margin-left: 10px; flex: none; }
+.banner-x svg { width: 16px; height: 16px; stroke-width: 2.4; }
