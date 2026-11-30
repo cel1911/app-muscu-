@@ -40,6 +40,10 @@ Dans la version web : **Plus › Sauvegarde & données › Exporter** (enregistr
 - Suggestions de progression en séance, séries d'échauffement auto
 - Chrono HIIT / Tabata / EMOM, calories & macros, mensurations, sac de sport, partage de séance
 
+## Crédits
+- Photos des exercices : [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domaine public (Unlicense).
+- Musique : Spotify Web API (chaque utilisateur crée sa propre clé sur developer.spotify.com, voir Profil › Musique dans l'appli).
+
 ## Fonctionnalités
 - **Séances** : routines (Push / Pull / Legs fournies, modifiables), séance libre, chrono de séance
 - **Saisie rapide** : charge × reps, valeurs de la séance précédente pré-remplies, séries d'échauffement / drop set / échec, notes par exercice et par séance
