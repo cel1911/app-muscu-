@@ -2,7 +2,7 @@
 /* ================= Store ================= */
 const KEY = 'muscu.v1';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8 };
+const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8, island: true };
 const WIDGET_IDS = ['today', 'stats3', 'week', 'music', 'recent', 'records', 'recovery', 'water', 'gym', 'weight', 'calories', 'volume', 'streak', 'quote'];
 
 function freshState() {
@@ -35,7 +35,7 @@ function migrate() {
   }
   S.v = 4;
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
+const save = () => { if (typeof liveSync === 'function') liveSync(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
 save();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -999,7 +999,7 @@ function viewSettings() {
     <label class="field"><span>Objectif séances/sem.</span><input inputmode="numeric" data-in="setting:weekGoal" value="${S.settings.weekGoal}"/></label></div>
     <div class="grid2"><label class="field"><span>Barre (${U()})</span><input inputmode="decimal" data-in="setting:bar" value="${S.settings.bar}"/></label>
     <label class="field"><span>Verres d'eau / jour</span><input inputmode="numeric" data-in="setting:waterGoal" value="${S.settings.waterGoal}"/></label></div></div>`;
-  h += `<div class="list" style="margin-top:14px">${[['autoRest', 'Lancer le repos après chaque série'], ['sound', 'Son à la fin du repos'], ['wake', "Garder l'écran allumé en séance"], ['autoGym', 'Détecter ma salle automatiquement']].map(([k, l]) => `<button class="item" data-a="toggle" data-k="${k}"><span class="grow">${l}</span>${toggleHTML(S.settings[k])}</button>`).join('')}</div>`;
+  h += `<div class="list" style="margin-top:14px">${[['autoRest', 'Lancer le repos après chaque série'], ['sound', 'Son à la fin du repos'], ['wake', "Garder l'écran allumé en séance"], ['autoGym', 'Détecter ma salle automatiquement'], ...(NATIVE ? [['island', 'Séance dans la Dynamic Island']] : [])].map(([k, l]) => `<button class="item" data-a="toggle" data-k="${k}"><span class="grow">${l}</span>${toggleHTML(S.settings[k])}</button>`).join('')}</div>`;
   h += `<p class="tiny dim" style="margin:10px 4px">La détection de salle utilise ta position (avec ton accord) au démarrage d'une séance, pour la comparer aux salles enregistrées. Rien n'est envoyé nulle part.</p>`;
   return h;
 }
@@ -1159,8 +1159,11 @@ function render() {
   } else h = ({ home: viewHome, program: viewProgram, exercises: () => viewLibrary(true), stats: viewStats, more: viewMore })[R.tab]();
   if (S.active && !ui.focus && !S.editing) h = `<button class="card row" style="width:100%;margin-bottom:16px;background:var(--grad);color:#fff;border:0;padding:14px 18px" data-a="resume"><span class="grow" style="text-align:left;font-weight:700">${S.active.pausedAt ? '⏸ En pause' : '● Séance en cours'} · ${esc(S.active.name)}</span><span class="num display" style="font-weight:800" id="wkclock2">${fmtClock(wkElapsed(S.active))}</span><span class="banner-x" data-a="wkPause" role="button" aria-label="Pause">${pauseIc(S.active.pausedAt)}</span><span class="banner-x" data-a="wkCancel" role="button" aria-label="Annuler la séance">${ic('x')}</span></button>` + h;
   $('#app').innerHTML = h;
-  const T = (t, i, l) => `<button class="tab ${R.tab === t ? 'on' : ''}" data-a="tab" data-t="${t}">${ic(i)}<span>${l}</span></button>`;
-  $('#tabs').innerHTML = focus ? '' : T('home', 'home', 'Accueil') + T('program', 'program', 'Séances') + T('exercises', 'weights', 'Exercices') + T('stats', 'history', 'Historique') + T('more', 'user', 'Profil');
+  // la barre reste en place d'un rendu à l'autre pour que sa goutte de verre puisse glisser
+  const bar = $('#tabs');
+  if (!bar.querySelector('.tab')) bar.innerHTML = [['home', 'home', 'Accueil'], ['program', 'program', 'Séances'], ['exercises', 'weights', 'Exercices'], ['stats', 'history', 'Historique'], ['more', 'user', 'Profil']].map(([t, i, l]) => `<button class="tab" data-a="tab" data-t="${t}">${ic(i)}<span>${l}</span></button>`).join('');
+  bar.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.t === R.tab));
+  if (window.glassTabs) glassTabs();
   if (p && p.type === 'calc1rm' && !focus) calc1Out();
   if (p && p.type === 'plates' && !focus) platesOut();
   renderRest();
@@ -1170,8 +1173,8 @@ function render() {
 let rest = null;
 try { rest = JSON.parse(localStorage.getItem(KEY + '.rest')); } catch (e) {}
 let restDoneAt = 0;
-function startRest(sec) { if (!sec || sec <= 0) return; rest = { end: Date.now() + sec * 1000, total: sec }; restDoneAt = 0; localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); }
-function stopRest() { if (rest && rest.end > Date.now()) cancelRestNotif(); rest = null; localStorage.removeItem(KEY + '.rest'); renderRest(); }
+function startRest(sec) { if (!sec || sec <= 0) return; rest = { end: Date.now() + sec * 1000, total: sec }; restDoneAt = 0; localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); liveSync(); }
+function stopRest() { if (rest && rest.end > Date.now()) cancelRestNotif(); rest = null; localStorage.removeItem(KEY + '.rest'); renderRest(); liveSync(); }
 function renderRest() {
   const el = $('#rest');
   document.body.classList.toggle('resting', !!rest);
@@ -1462,7 +1465,7 @@ const A = {
       if (s.w === '' && s.phw) s.w = s.phw;
       if (s.r === '' && s.phr) s.r = s.phr;
       if (s.r === '' || isNaN(num(s.r))) return toast(x.kind === 't' ? 'Indique la durée' : 'Indique le nombre de reps');
-      s.done = true;
+      s.done = true; if (S.active && !S.editing) S.active.lastEntry = e.id;
       if (navigator.vibrate) navigator.vibrate(15); haptic('MEDIUM');
       if (S.active && !S.editing && S.settings.autoRest) startRest(s.t === 'W' ? Math.min(60, e.rest ?? S.settings.rest) : (e.rest ?? S.settings.rest));
     } else s.done = false;
@@ -1617,7 +1620,7 @@ const A = {
   ivPause: () => { if (!iv) return; if (iv.paused) { iv.end = Date.now() + iv.remain * 1000; iv.paused = false; } else { iv.remain = Math.max(0, (iv.end - Date.now()) / 1000); iv.paused = true; } ivRender(); },
   ivStop: () => { iv = null; ivRender(); updateWake(); },
 
-  restAdd: el => { if (!rest) return; rest.end += +el.dataset.s * 1000; rest.total = Math.max(rest.total + +el.dataset.s, 1); localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); },
+  restAdd: el => { if (!rest) return; rest.end += +el.dataset.s * 1000; rest.total = Math.max(rest.total + +el.dataset.s, 1); localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); liveSync(); },
   restSkip: () => stopRest(),
   freeRest: el => { unlockAudio(); startRest(+el.dataset.s); },
 
