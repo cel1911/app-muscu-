@@ -47,6 +47,7 @@ if demo # compilation d'essai : rendu des widgets et séance fictive
   FileUtils.cp(File.join(__dir__, 'demo/Demo.swift'), File.join(app, 'App'))
   target.add_file_references([views, group.new_reference('Demo.swift')])
   target.add_resources([knight])
+  target.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0' }
   delegate = File.join(app, 'App/AppDelegate.swift')
   File.write(delegate, File.read(delegate).sub('return true', "Demo.run()\n        return true"))
   www = File.join(app, 'App/public')
