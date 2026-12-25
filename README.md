@@ -43,6 +43,10 @@ Dans la version web : **Plus › Sauvegarde & données › Exporter** (enregistr
 ## Rotation
 Pas de jours fixes : la prochaine séance dépend de la dernière terminée. La rotation se modifie dans l'onglet Séances (ordre, répétitions, ajout, prochaine séance).
 
+## Dynamic Island et Liquid Glass
+- `ios-native/` : extension Live Activity en Swift (Dynamic Island, écran verrouillé) et son pont Capacitor, ajoutés au projet Xcode par `ios-native/setup.rb`. Dans Sideloadly, ne pas cocher la suppression des extensions.
+- `glass.js` : goutte de verre de la barre d'onglets, reflets et étirement qui suivent le doigt.
+
 ## Crédits
 - Photos des exercices : [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domaine public (Unlicense).
 - Musique : Spotify Web API (chaque utilisateur crée sa propre clé sur developer.spotify.com, voir Profil › Musique dans l'appli).
