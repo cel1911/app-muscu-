@@ -4,10 +4,18 @@ import UIKit
 // Compilation d'essai uniquement (DEMO=1) : enregistre une image de chaque widget dans Documents/.
 enum Demo {
     static func run() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { if #available(iOS 17.0, *) { Task { @MainActor in shots() } } }
+        guard #available(iOS 17.0, *) else { return }
+        NSLog("DEMO ecriture directe : %@", MuscuStore.write("essai", "ok"))
+        Task { @MainActor in
+            for i in 1...30 {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if Snapshot.load() != nil { NSLog("DEMO donnees recues apres %d s", i * 2); return shots() }
+            }
+            NSLog("DEMO aucune donnee ; brut = %@", MuscuStore.read("etat") ?? "rien")
+        }
     }
     @available(iOS 17.0, *) @MainActor static func shots() {
-        guard let s = Snapshot.load() else { print("DEMO aucune donnée partagée"); return }
+        guard let s = Snapshot.load() else { return }
         let now = Date(), S = CGSize(width: 158, height: 158), M = CGSize(width: 338, height: 158), L = CGSize(width: 338, height: 354)
         save("1-prochaine", S, NextSmall(s: s), Knight()); save("2-prochaine-m", M, NextMedium(s: s), Knight())
         save("3-semaine", S, WeekSmall(s: s, now: now), Skin.night); save("4-semaine-m", M, WeekMedium(s: s, now: now), Skin.night)
