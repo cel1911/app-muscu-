@@ -40,6 +40,9 @@ Dans la version web : **Plus › Sauvegarde & données › Exporter** (enregistr
 - Suggestions de progression en séance, séries d'échauffement auto
 - Chrono HIIT / Tabata / EMOM, calories & macros, mensurations, sac de sport, partage de séance
 
+## Rotation
+Pas de jours fixes : la prochaine séance dépend de la dernière terminée. La rotation se modifie dans l'onglet Séances (ordre, répétitions, ajout, prochaine séance).
+
 ## Crédits
 - Photos des exercices : [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domaine public (Unlicense).
 - Musique : Spotify Web API (chaque utilisateur crée sa propre clé sur developer.spotify.com, voir Profil › Musique dans l'appli).

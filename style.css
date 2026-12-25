@@ -520,12 +520,8 @@ body.focus::before { height: 300px; opacity: .55; }
 .banner-x svg[fill="currentColor"] { stroke: none; }
 body { background: transparent; }
 html { background: var(--bg); }
-/* Accueil : l'image en grand, le cavalier visible */
-body.home::before { height: min(150vw, 680px);
-  background: linear-gradient(180deg, rgba(11, 10, 19, .7) 0%, rgba(11, 10, 19, .15) 26%, rgba(11, 10, 19, 0) 50%, rgba(11, 10, 19, .55) 80%, var(--bg) 100%), url("img/bg-top.jpg") center top / 100% auto no-repeat; }
-body.home .home-top { margin-bottom: min(62vw, 300px); }
+/* Accueil : l'image est un vrai fond, le contenu passe devant */
+body.home::before { height: calc(1.36 * min(100vw, 640px)); background: linear-gradient(180deg, rgba(11, 10, 19, .5) 0%, rgba(11, 10, 19, .2) 30%, rgba(11, 10, 19, .45) 75%, var(--bg) 99%), url("img/bg-top.jpg") center top / 100% auto no-repeat; }
 body:not(.home)::before { opacity: .45; }
-body.home::before { height: 640px; background: linear-gradient(180deg, rgba(11, 10, 19, .65) 0%, rgba(11, 10, 19, .1) 22%, rgba(11, 10, 19, 0) 55%, rgba(11, 10, 19, .6) 82%, var(--bg) 100%), url("img/bg-top.jpg") center calc(-0.31 * min(100vw, 640px)) / 100% auto no-repeat; }
-body.home .home-top { margin-bottom: min(88vw, 360px); }
-body.home::before { height: calc(1.054 * min(100vw, 640px)); background: linear-gradient(180deg, rgba(11, 10, 19, .65) 0%, rgba(11, 10, 19, .1) 22%, rgba(11, 10, 19, 0) 50%, rgba(11, 10, 19, .45) 78%, var(--bg) 99%), url("img/bg-top.jpg") center calc(-0.31 * min(100vw, 640px)) / 100% auto no-repeat; }
-body.home .home-top { margin-bottom: min(78vw, 320px); }
+.hero-after { position: relative; margin-top: 6px; font-size: 14px; color: #c4b5fd; font-weight: 600; max-width: 65%; }
+.plan-day .d svg { width: 20px; height: 20px; }

@@ -25,7 +25,15 @@ function migrate() {
   DEFAULT_EXERCISES.forEach(([name, muscle, equip, kind]) => { if (!names.has(name)) S.exercises.push({ id: uid(), name, muscle, equip, kind: kind || 'w' }); });
   S.tips = S.tips || {};
   if ((S.v || 0) < 3) { const on = Object.fromEntries(S.widgets.map(w => [w.id, w.on])); S.widgets = WIDGET_IDS.map(id => ({ id, on: on[id] ?? true })); }
-  S.v = 3;
+  if (S.program && S.program.next == null) {
+    // avant : une séance par jour de la semaine ; maintenant : une rotation, dans le même ordre
+    const pg = S.program;
+    pg.sessions = [...pg.sessions].sort((a, b) => (a.dow ?? 0) - (b.dow ?? 0)).map(({ dow, ...x }) => x).filter(x => S.routines.some(r => r.id === x.routineId));
+    const last = [...S.workouts].sort((a, b) => b.start - a.start).find(w => pg.sessions.some(x => x.routineId === w.routineId));
+    pg.next = last ? (pg.sessions.findIndex(x => x.routineId === last.routineId) + 1) % pg.sessions.length : 0;
+    pg.split = String(pg.split || '').replace('j/sem', 'séances/sem');
+  }
+  S.v = 4;
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
 save();
@@ -206,21 +214,47 @@ const gymById = id => S.gyms.find(g => g.id === id);
 const locLabel = w => w.gymId === 'home' ? '🏠 Maison' : w.gymId === 'out' ? '🌳 Extérieur' : gymById(w.gymId) ? '📍 ' + gymById(w.gymId).name : '';
 function dist(a, b) { const R = 6371e3, r = x => x * Math.PI / 180; const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 
-function todayPlan() {
-  if (!S.program) return null;
-  const dow = dowOf(Date.now());
-  const s = S.program.sessions.find(x => x.dow === dow);
-  const r = s && S.routines.find(x => x.id === s.routineId);
-  const done = S.workouts.some(w => startOfDay(w.start) === startOfDay(Date.now()) && (!r || w.routineId === r.id));
-  let next = null;
-  for (let i = 1; i <= 7 && !next; i++) { const d = (dow + i) % 7; const n = S.program.sessions.find(x => x.dow === d); if (n) next = { s: n, r: S.routines.find(x => x.id === n.routineId), inDays: i }; }
-  return { s, r, done, next };
+// Rotation : la prochaine séance dépend de la dernière terminée, pas du jour
+function rotation() {
+  const pg = S.program; if (!pg) return [];
+  return pg.sessions.map((x, i) => ({ i, r: S.routines.find(r => r.id === x.routineId) })).filter(x => x.r);
+}
+function nextPlan() {
+  const pg = S.program; if (!pg) return null;
+  const n = pg.sessions.length, at = i => S.routines.find(r => r.id === pg.sessions[i % n].routineId);
+  if (!n) return { r: null };
+  const doneToday = sortedWorkouts().find(w => startOfDay(w.start) === startOfDay(Date.now()) && pg.sessions.some(x => x.routineId === w.routineId));
+  return { r: at(pg.next), i: pg.next, after: n > 1 ? at(pg.next + 1) : null, doneToday };
+}
+function advanceRotation(w) {
+  const pg = S.program; if (!pg || !w.routineId || !pg.sessions.length) return;
+  const n = pg.sessions.length;
+  for (let k = 0; k < n; k++) {
+    const i = (pg.next + k) % n;
+    if (pg.sessions[i].routineId === w.routineId) { w.rot = { prog: pg.id, from: pg.next, to: (i + 1) % n }; pg.next = w.rot.to; return; }
+  }
+}
+// Séance supprimée de l'historique : si c'était la dernière de la rotation, on revient dessus
+function rewindRotation(w) {
+  const pg = S.program;
+  if (!pg || !w.rot || w.rot.prog !== pg.id || w.rot.to !== pg.next || w.rot.from >= pg.sessions.length) return;
+  if (S.workouts.some(x => x.rot && x.rot.prog === pg.id && x.start > w.start)) return;
+  pg.next = w.rot.from;
+}
+// Modifie la liste en gardant la même « prochaine » séance quand elle existe encore
+function editRotation(fn) {
+  const pg = S.program, cur = pg.sessions[pg.next], old = pg.next;
+  S.workouts.forEach(w => delete w.rot);
+  fn(pg.sessions);
+  const i = pg.sessions.indexOf(cur);
+  pg.next = i >= 0 ? i : pg.sessions.length ? old % pg.sessions.length : 0;
+  save(); render();
 }
 function macros() {
   const p = S.profile, w = lastWeight(), h = num(p.height), a = num(p.age);
   if (!w || !h || !a) return null;
   const bmr = 10 * w + 6.25 * h - 5 * a + (p.sex === 'f' ? -161 : 5);
-  const days = S.program ? S.program.sessions.filter(s => !s.extra).length : S.settings.weekGoal;
+  const days = S.settings.weekGoal;
   const act = Math.min(1.75, 1.25 + days * 0.075);
   const goal = p.goal || (S.program && S.program.answers.goal) || 'forme';
   const tdee = bmr * act;
@@ -288,13 +322,12 @@ function topbar(title, { backBtn = false, right = '', sub = '' } = {}) {
 function greeting() { const h = new Date().getHours(); return h < 5 ? 'Bonne nuit' : h < 12 ? 'Bonjour' : h < 18 ? 'Salut' : 'Bonsoir'; }
 function relDay(t) { const d = Math.round((startOfDay(Date.now()) - startOfDay(t)) / DAY); return d === 0 ? "aujourd'hui" : d === 1 ? 'hier' : d < 7 ? `il y a ${d} jours` : fmtDate(t, { day: 'numeric', month: 'short' }); }
 const toggleHTML = on => `<span class="toggle ${on ? 'on' : ''}"></span>`;
-const dayName = inDays => inDays === 1 ? 'demain' : DAY_LONG[(dowOf(Date.now()) + inDays) % 7].toLowerCase();
 
 /* ================= Home + widgets ================= */
 function viewHome() {
   const name = S.profile.name;
-  const tp = todayPlan(), rest = tp && !tp.s;
-  const sub = tp && tp.done ? 'Séance faite, bien joué 💪' : rest ? 'Jour de repos, profites-en.' : 'On se dépasse aujourd\'hui ?';
+  const tp = nextPlan();
+  const sub = tp && tp.doneToday ? 'Séance faite, bien joué 💪' : 'On se dépasse aujourd\'hui ?';
   let h = `<div class="top home-top"><div class="grow"><h1 class="hello">${greeting()}${name ? ` <span class="accent">${esc(name)}</span>` : ''} 👋</h1><p class="muted hello-sub">${sub}</p></div>
     <button class="icon-btn sq" data-a="go" data-p="settings" aria-label="Réglages">${ic('gear')}</button></div>`;
   const ws = S.widgets.filter(w => w.on && WIDGETS[w.id]).map(w => WIDGETS[w.id].render() || '');
@@ -329,21 +362,17 @@ const DUMBBELL_ART = `<svg viewBox="0 0 220 180" fill="none" xmlns="http://www.w
 <path d="M148 18c6-6 18-8 30-6" stroke="#c4b5fd" stroke-width="2.5" stroke-linecap="round" opacity=".8"/>
 </g></svg>`;
 const WIDGETS = {
-  today: { label: 'Séance du jour', render() {
-    const tp = todayPlan();
+  today: { label: 'Prochaine séance', render() {
+    const tp = nextPlan();
     const art = `<div class="hero-art">${DUMBBELL_ART}</div>`;
     const chip = (t, i = 'weights') => `<span class="hero-chip">${ic(i)} ${t}</span>`;
     if (!S.program) return `<div class="hero-v">${art}<div class="hero-in">${chip('Programme sur mesure', 'sparkle')}<h2>Crée ton programme</h2><p class="meta">Quelques questions et on prépare ta semaine.</p><div class="hero-actions"><button class="btn primary" data-a="redoOnb">${ic('sparkle')} C'est parti</button></div></div></div>`;
-    if (tp.s && tp.r) {
-      const r = tp.r, est = r.est || routineEst(r);
-      if (tp.done) return `<div class="hero-v">${art}<div class="hero-in">${chip('Séance du jour')}<h2>${esc(r.name)}</h2><p class="meta">Terminée ✓ ${tp.next && tp.next.r ? `· Prochaine : ${esc(tp.next.r.name)} ${dayName(tp.next.inDays)}` : ''}</p><div class="hero-actions"><button class="btn primary done-btn" data-a="tab" data-t="stats">${ic('check')} Séance faite, bravo !</button></div></div></div>`;
-      return `<div class="hero-v">${art}<div class="hero-in">${chip('Séance du jour')}<h2>${esc(r.name)}</h2>
-        <p class="meta">${plural(r.items.length, 'exercice')} • ~${est >= 60 ? Math.floor(est / 60) + 'h' + String(est % 60).padStart(2, '0') : est + ' min'}${r.loc === 'home' ? ' • 🏠 Maison' : ''}</p>
-        <div class="hero-actions"><button class="btn primary" data-a="startRoutine" data-id="${r.id}">${ic('play')} Commencer la séance</button><button class="icon-btn round-arrow" data-a="editRoutine" data-id="${r.id}" aria-label="Voir la séance">${ic('arrow')}</button></div></div></div>`;
-    }
-    const n = tp.next;
-    return `<div class="hero-v">${art}<div class="hero-in">${chip('Aujourd\'hui', 'clock')}<h2>Jour de repos</h2><p class="meta">${n && n.r ? `Prochaine : ${esc(n.r.name)} ${dayName(n.inDays)}` : 'Récupère bien'}</p>
-      ${n && n.r ? `<div class="hero-actions"><button class="btn ghost-v" data-a="startRoutine" data-id="${n.r.id}">${ic('play')} Faire la séance quand même</button></div>` : ''}</div></div>`;
+    if (!tp.r) return `<div class="hero-v">${art}<div class="hero-in">${chip('Ta rotation')}<h2>Aucune séance</h2><p class="meta">Ajoute des séances à ta rotation.</p><div class="hero-actions"><button class="btn primary" data-a="tab" data-t="program">${ic('plus')} Composer</button></div></div></div>`;
+    const r = tp.r, est = r.est || routineEst(r);
+    return `<div class="hero-v">${art}<div class="hero-in">${chip(tp.doneToday ? 'La prochaine fois' : 'Ta prochaine séance')}<h2>${esc(r.name)}</h2>
+      <p class="meta">${plural(r.items.length, 'exercice')} • ~${est >= 60 ? Math.floor(est / 60) + 'h' + String(est % 60).padStart(2, '0') : est + ' min'}${r.loc === 'home' ? ' • 🏠 Maison' : ''}</p>
+      ${tp.after ? `<p class="hero-after">Ensuite : ${esc(tp.after.name)}</p>` : ''}
+      <div class="hero-actions"><button class="btn primary" data-a="startRoutine" data-id="${r.id}">${ic('play')} Commencer la séance</button><button class="icon-btn round-arrow" data-a="editRoutine" data-id="${r.id}" aria-label="Voir la séance">${ic('arrow')}</button></div></div></div>`;
   } },
   stats3: { label: 'Statistiques', render() {
     const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -359,11 +388,10 @@ const WIDGETS = {
   week: { label: 'Semaine', render() {
     const wk0 = startOfWeek(Date.now()), today = dowOf(Date.now());
     const done = new Set(S.workouts.filter(w => w.start >= wk0).map(w => dowOf(w.start)));
-    const plan = new Set(S.program ? S.program.sessions.map(s => s.dow) : []);
     const goal = Math.max(1, S.settings.weekGoal);
     const n = S.workouts.filter(w => w.start >= wk0).length;
     return `<div class="w span2 week-v"><div class="row between"><h3>Cette semaine</h3><button class="link-v" data-a="tab" data-t="stats">Voir le calendrier ›</button></div>
-      <div class="days-v">${DAY_SHORT.map((d, i) => `<div class="dv ${done.has(i) ? 'done' : ''} ${i === today ? 'today' : ''} ${plan.has(i) && !done.has(i) && i >= today ? 'plan' : ''}"><i>${done.has(i) ? ic('check') : ''}</i><span>${d}</span></div>`).join('')}</div>
+      <div class="days-v">${DAY_SHORT.map((d, i) => `<div class="dv ${done.has(i) ? 'done' : ''} ${i === today ? 'today' : ''}"><i>${done.has(i) ? ic('check') : ''}</i><span>${d}</span></div>`).join('')}</div>
       <div class="track" style="margin-top:14px"><div class="fill" style="width:${Math.min(100, n / goal * 100)}%"></div></div>
       <p class="tiny muted" style="margin-top:8px">${n >= goal ? 'Objectif de la semaine atteint 🎉' : `${n}/${goal} séances · encore ${goal - n}`}</p></div>`;
   } },
@@ -447,20 +475,18 @@ function viewProgram() {
   h += `<button class="btn primary" style="margin-bottom:16px" data-a="fab">${ic(S.active ? 'dumbbell' : 'play')} ${S.active ? 'Reprendre la séance en cours' : 'Démarrer une séance'}</button>`;
   const pg = S.program;
   if (!pg) {
-    h += `<div class="hero"><p class="eyebrow">Généré pour toi</p><h2>Ton programme personnalisé</h2><p class="meta">Objectif, expérience, jours dispo, durée, salle ou maison, matériel, douleurs… L'appli construit une semaine complète avec séries, reps et temps de repos.</p>
+    h += `<div class="hero"><p class="eyebrow">Généré pour toi</p><h2>Ton programme personnalisé</h2><p class="meta">Objectif, expérience, fréquence, durée, salle ou maison, matériel, douleurs… L'appli construit une suite de séances avec séries, reps et temps de repos.</p>
       <button class="btn" data-a="startWizard">${ic('sparkle')} Créer mon programme</button></div>`;
   } else {
-    const a = pg.answers, today = dowOf(Date.now());
+    const a = pg.answers;
     const week = Math.floor((startOfWeek(Date.now()) - startOfWeek(pg.createdAt)) / (7 * DAY)) + 1;
     h += `<div class="card"><div class="row between"><span class="tag g">Semaine ${week}</span><button class="icon-btn" style="width:36px;height:36px" data-a="programMenu">${ic('dots')}</button></div>
       <h2 style="margin:12px 0 4px;font-size:26px;font-family:var(--round);font-weight:800">${GOALS[a.goal].em} ${esc(pg.name)}</h2><p class="muted small">${esc(pg.split)}</p>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:12px"><span class="tag">⏱ ${a.duration} min</span><span class="tag">${LEVELS.find(l => l.k === a.exp).label}</span><span class="tag ${a.place === 'home' ? 'home' : 'gym'}">${a.place === 'gym' ? '🏋️ Salle' : a.place === 'home' ? '🏠 Maison' : '🏋️ + 🏠'}</span></div></div>`;
-    h += `<h2>Planning</h2><div class="list">`;
-    for (let d = 0; d < 7; d++) {
-      const s = pg.sessions.find(x => x.dow === d), r = s && S.routines.find(x => x.id === s.routineId);
-      if (r) h += `<button class="plan-day ${d === today ? 'today' : ''}" data-a="editRoutine" data-id="${r.id}"><div class="d">${DAY_SHORT[d]}</div><div class="grow"><h3 class="ell" style="font-size:16px">${esc(r.name)}</h3><p class="tiny muted ell" style="margin-top:3px">${plural(r.items.length, 'exercice')} · ~${r.est || routineEst(r)} min${r.sub ? ' · ' + esc(r.sub) : ''}</p></div><span class="tag ${r.loc === 'home' ? 'home' : 'gym'}">${r.loc === 'home' ? 'Maison' : 'Salle'}</span></button>`;
-      else h += `<div class="plan-day off ${d === today ? 'today' : ''}"><div class="d">${DAY_SHORT[d]}</div><div class="grow muted small">Repos</div></div>`;
-    }
+    h += `<h2 style="margin-bottom:4px">Ta rotation</h2><p class="small muted" style="margin-bottom:12px">Pas de jours fixes : quand tu termines une séance, on passe à la suivante.</p><div class="list">`;
+    h += rotation().map(({ i, r }, k) => { const nx = i === pg.next, last = sortedWorkouts().find(w => w.routineId === r.id);
+      return `<div class="plan-day ${nx ? 'today' : ''}"><div class="d">${k + 1}</div><button class="grow" style="text-align:left;min-width:0" data-a="editRoutine" data-id="${r.id}"><h3 class="ell" style="font-size:16px">${esc(r.name)}</h3><p class="tiny muted ell" style="margin-top:3px">${plural(r.items.length, 'exercice')} · ~${r.est || routineEst(r)} min${r.loc === 'home' ? ' · 🏠' : ''}${last ? ' · ' + relDay(last.start) : ''}</p></button>${nx ? '<span class="tag g">Prochaine</span>' : ''}<button class="icon-btn" style="width:34px;height:34px" data-a="rotMenu" data-i="${i}" aria-label="Options">${ic('dots')}</button></div>`; }).join('');
+    h += `<button class="plan-day" data-a="rotAdd"><div class="d">${ic('plus')}</div><span class="grow" style="font-weight:600">Ajouter une séance</span></button>`;
     h += `</div><h2>Conseils</h2><div class="card">${pg.tips.map(([e, t]) => `<div class="tip"><span class="em">${e}</span><p class="muted">${esc(t)}</p></div>`).join('')}</div>`;
   }
   const mine = S.routines.filter(r => !r.programId);
@@ -480,6 +506,10 @@ function startWizard(prefill, onb) {
   const base = { goal: null, exp: null, days: [], duration: null, place: null, dayLoc: {}, equip: [], prio: [], pains: [], cardio: null, ...(onb ? JSON.parse(JSON.stringify(prev)) : {}) };
   const a = prefill ? JSON.parse(JSON.stringify(prefill)) : base;
   Object.assign(a, { sex: p.sex || a.sex || '', age: p.age || a.age || '', height: p.height || a.height || '', weight: lastWeight() || a.weight || '', name: p.name || a.name || '', target: p.target || a.target || '' });
+  // anciennes réponses : jours de la semaine -> séances numérotées
+  const ds = [...a.days].sort((x, y) => x - y), dl = {};
+  ds.forEach((d, i) => { if (a.dayLoc[d]) dl[i] = a.dayLoc[d]; });
+  a.days = ds.map((_, i) => i); a.dayLoc = dl;
   ui.wz = { step: 0, onb: !!onb, a };
   ui.gs = { q: '', res: [], loading: false, msg: '', ctx: 'wz' };
   R.stack = R.stack.filter(x => x.type !== 'wizard');
@@ -518,16 +548,15 @@ function viewWizard() {
   if (st === 'goal') { h += `<p class="wz-q">Quel est ton objectif principal ?</p><div class="opts">${Object.entries(GOALS).map(([k, g]) => opt('goal', k, g.em, g.label, g.d)).join('')}</div>`; canNext = !!a.goal; autoNext = true; }
   if (st === 'exp') { h += `<p class="wz-q">Depuis combien de temps tu fais du sport ?</p><div class="opts">${LEVELS.map((l, i) => opt('exp', l.k, ['🐣', '🌱', '💪', '🔥', '🦍'][i], l.label, l.d)).join('')}</div>`; canNext = !!a.exp; autoNext = true; }
   if (st === 'days') {
-    h += `<p class="wz-q">Combien de séances par semaine ?</p><p class="muted">Choisis un nombre, puis touche les jours pour les changer.</p><div class="numpick">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="${a.days.length === n ? 'on' : ''}" data-a="wzDays" data-n="${n}">${n}</button>`).join('')}</div>
-      <div class="daypick">${DAY_SHORT.map((d, i) => `<button class="${a.days.includes(i) ? 'on' : ''}" data-a="wzDay" data-d="${i}">${d[0]}</button>`).join('')}</div>
-      <p class="small muted center" style="margin-top:12px">${a.days.length ? [...a.days].sort().map(d => DAY_LONG[d]).join(', ') : 'Aucun jour choisi'}</p>`;
+    h += `<p class="wz-q">Combien de séances par semaine ?</p><p class="muted">En moyenne. Pas besoin de choisir des jours : tes séances s'enchaînent dans l'ordre, quand tu y vas.</p><div class="numpick">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="${a.days.length === n ? 'on' : ''}" data-a="wzDays" data-n="${n}">${n}</button>`).join('')}</div>`;
     canNext = a.days.length > 0;
   }
   if (st === 'duration') { h += `<p class="wz-q">Combien de temps par séance ?</p><div class="opts two">${[[30, '⚡', 'Express'], [45, '⏱', 'Efficace'], [60, '💪', 'Classique'], [75, '🔥', 'Complet'], [90, '🏆', 'Long'], [120, '🦍', 'Très long']].map(([m, e, l]) => opt('duration', m, e, m + ' min', l)).join('')}</div>`; canNext = !!a.duration; autoNext = true; }
   if (st === 'place') { h += `<p class="wz-q">Où tu t'entraînes ?</p><div class="opts">${opt('place', 'gym', '🏋️', 'En salle', 'Machines, barres, poulies')}${opt('place', 'home', '🏠', 'À la maison', 'Avec ton matériel ou au poids du corps')}${opt('place', 'both', '🔀', 'Les deux', 'Certains jours en salle, d\'autres à la maison')}</div>`; canNext = !!a.place; autoNext = true; }
   if (st === 'equip') { h += `<p class="wz-q">Ton matériel à la maison ?</p><p class="muted">Coche tout ce que tu as. Rien coché = exercices au poids du corps.</p><div class="opts">${HOME_EQUIP.map(e => opt('equip', e.k, e.em, e.label, '', true)).join('')}</div>`; }
   if (st === 'dayloc') {
-    h += `<p class="wz-q">Quels jours en salle ?</p><p class="muted">Touche un jour pour passer de salle à maison.</p><div class="list" style="margin-top:22px">${[...a.days].sort().map(d => { const l = a.dayLoc[d] || 'gym'; return `<button class="item" data-a="wzLoc" data-d="${d}"><span class="grow"><b>${DAY_LONG[d]}</b></span><span class="tag ${l === 'home' ? 'home' : 'gym'}">${l === 'home' ? '🏠 Maison' : '🏋️ Salle'}</span></button>`; }).join('')}</div>`;
+    const keys = pickSplit({ ...a, lvl: LEVELS.find(l => l.k === a.exp).lvl }).keys;
+    h += `<p class="wz-q">Quelles séances en salle ?</p><p class="muted">Touche une séance pour passer de salle à maison.</p><div class="list" style="margin-top:22px">${a.days.map(d => { const l = a.dayLoc[d] || 'gym'; return `<button class="item" data-a="wzLoc" data-d="${d}"><span class="grow"><b>${d + 1}. ${SESSIONS[keys[d]].name}</b></span><span class="tag ${l === 'home' ? 'home' : 'gym'}">${l === 'home' ? '🏠 Maison' : '🏋️ Salle'}</span></button>`; }).join('')}</div>`;
   }
   if (st === 'gym') {
     h += `<p class="wz-em">📍</p><p class="wz-q">Dans quelle salle tu vas ?</p><p class="muted">Tape son nom et ta ville : on cherche parmi les salles de France.</p>${gymSearchHTML()}`;
@@ -535,7 +564,7 @@ function viewWizard() {
   }
   if (st === 'prio') { h += `<p class="wz-q">Des muscles à travailler en priorité ?</p><p class="muted">Optionnel : ils auront un peu plus de volume.</p><div class="opts">${Object.keys(PRIO).map(m => opt('prio', m, { Pectoraux: '🫁', Dos: '🦅', 'Épaules': '🏔️', Bras: '💪', Jambes: '🦵', Fessiers: '🍑', Abdos: '🍫' }[m], m, '', true)).join('')}</div>`; nextLabel = a.prio.length ? 'Continuer' : 'Passer'; }
   if (st === 'pains') { h += `<p class="wz-q">Des douleurs ou zones fragiles ?</p><p class="muted">On évitera les exercices à risque pour ces zones.</p><div class="opts">${PAINS.map(p => opt('pains', p.k, '🩹', p.label, '', true)).join('')}</div>`; nextLabel = a.pains.length ? 'Continuer' : 'Aucune douleur'; }
-  if (st === 'cardio') { h += `<p class="wz-q">Et le cardio ?</p><div class="opts">${opt('cardio', 'non', '🚫', 'Pas de cardio', 'Que de la muscu')}${opt('cardio', 'peu', '🚴', 'Un peu', '10 min en fin de séance')}${opt('cardio', 'dedie', '🏃', 'Une séance dédiée', 'Une séance cardio en plus, sur un jour libre')}</div>`; canNext = !!a.cardio; autoNext = true; }
+  if (st === 'cardio') { h += `<p class="wz-q">Et le cardio ?</p><div class="opts">${opt('cardio', 'non', '🚫', 'Pas de cardio', 'Que de la muscu')}${opt('cardio', 'peu', '🚴', 'Un peu', '10 min en fin de séance')}${opt('cardio', 'dedie', '🏃', 'Une séance dédiée', 'Une séance cardio en plus dans ta rotation')}</div>`; canNext = !!a.cardio; autoNext = true; }
   if (st === 'profile') {
     h += `<p class="wz-q">Un peu sur toi</p><p class="muted">Optionnel : pour tes calories et ton suivi.</p><div class="stack" style="margin-top:22px">
       <label class="field"><span>Prénom</span><input data-in="wz:name" value="${esc(a.name)}" placeholder="Ton prénom"/></label>
@@ -546,7 +575,7 @@ function viewWizard() {
     const lvl = LEVELS.find(l => l.k === a.exp);
     h += `<p class="wz-em">✅</p><p class="wz-q">On récapitule${nm ? ', ' + nm : ''}</p><p class="muted">Vérifie, puis génère ton programme. Tu pourras tout modifier ensuite.</p><div class="list" style="margin-top:20px">
       ${[wz.onb && (a.age || a.height || a.weight) ? ['Toi', [a.age && a.age + ' ans', a.height && a.height + ' cm', a.weight && fmtN(num(a.weight), 1) + ' ' + U()].filter(Boolean).join(' · ')] : null,
-        ['Objectif', GOALS[a.goal].em + ' ' + GOALS[a.goal].label + (num(a.target) ? ` (${fmtN(num(a.target), 1)} ${U()})` : '')], ['Expérience', lvl.label], ['Fréquence', `${a.days.length}×/sem · ${[...a.days].sort().map(d => DAY_SHORT[d]).join(' ')}`], ['Durée', a.duration + ' min'], ['Lieu', { gym: 'Salle', home: 'Maison', both: 'Salle + maison' }[a.place]],
+        ['Objectif', GOALS[a.goal].em + ' ' + GOALS[a.goal].label + (num(a.target) ? ` (${fmtN(num(a.target), 1)} ${U()})` : '')], ['Expérience', lvl.label], ['Fréquence', `${a.days.length}×/sem`], ['Durée', a.duration + ' min'], ['Lieu', { gym: 'Salle', home: 'Maison', both: 'Salle + maison' }[a.place]],
         a.place !== 'gym' ? ['Matériel', a.equip.length ? a.equip.map(k => HOME_EQUIP.find(e => e.k === k).label).join(', ') : 'Poids du corps'] : null,
         wz.onb && a.place !== 'home' ? ['Salle', favGym() ? favGym().name : 'Pas encore choisie'] : null,
         ['Priorités', a.prio.join(', ') || 'Aucune'], ['Douleurs', a.pains.map(p => PAINS.find(x => x.k === p).label).join(', ') || 'Aucune'], ['Cardio', { non: 'Non', peu: 'Fin de séance', dedie: 'Séance dédiée' }[a.cardio]]].filter(Boolean).map(([k, v]) => `<div class="item"><span class="muted grow">${k}</span><span class="small" style="text-align:right;max-width:62%">${esc(v)}</span></div>`).join('')}</div>
@@ -564,26 +593,26 @@ function viewWelcome() {
     <h1 class="welcome-title">Bienvenue sur<br><span class="grad-text">Muscu</span></h1>
     <p class="muted" style="font-size:17px;margin-top:12px;line-height:1.45">Ton coach de poche. Réponds à quelques questions (2 minutes) et on prépare tout pour toi.</p>
     <div class="feats">
-      <div class="feat"><span class="ico g">${ic('sparkle')}</span><div><b>Un programme fait pour toi</b><small>Selon ton objectif, ton niveau et ton emploi du temps</small></div></div>
+      <div class="feat"><span class="ico g">${ic('sparkle')}</span><div><b>Un programme fait pour toi</b><small>Selon ton objectif et ton niveau, à ton rythme</small></div></div>
       <div class="feat"><span class="ico b">${ic('pin')}</span><div><b>Ta salle de sport</b><small>Retrouve-la parmi les salles de France</small></div></div>
       <div class="feat"><span class="ico gr">${ic('stats')}</span><div><b>Tes progrès en un coup d'œil</b><small>Records, poids, séances, récupération</small></div></div>
     </div>
     <div class="welcome-foot"><button class="btn primary" data-a="wzNext">Commencer</button>${NATIVE ? '<button class="btn ghost small muted" data-a="import">J\'ai une sauvegarde à importer</button>' : ''}<button class="btn ghost small muted" data-a="onbSkip">Plus tard</button></div></div>`;
 }
 function viewReady() {
-  const p = S.profile, tp = todayPlan(), m = macros(), g = favGym();
-  const first = tp && tp.s && tp.r && !tp.done ? { r: tp.r, when: "aujourd'hui" } : tp && tp.next && tp.next.r ? { r: tp.next.r, when: dayName(tp.next.inDays) } : null;
+  const p = S.profile, tp = nextPlan(), m = macros(), g = favGym();
+  const first = tp && tp.r;
   return `<div class="welcome fade-in" style="justify-content:flex-start;padding-top:40px"><div class="blob"></div>
     <div class="logo" style="background:linear-gradient(135deg,#1fbf73,#0e8f6a);box-shadow:0 18px 50px rgba(30,190,120,.35)">${ic('check')}</div>
     <h1 class="welcome-title" style="font-size:34px">Tout est prêt${p.name ? ',<br>' + esc(p.name) : ''} !</h1>
     <p class="muted" style="margin-top:10px">Voici ce qu'on a préparé pour toi.</p>
     <div class="list" style="margin-top:24px;text-align:left;width:100%">
       <div class="item"><span class="ico g">${ic('program')}</span><div class="grow"><b>${esc(S.program.name)}</b><p class="tiny muted">${esc(S.program.split)}</p></div></div>
-      ${first ? `<div class="item"><span class="ico r">${ic('play')}</span><div class="grow"><b>Première séance ${first.when}</b><p class="tiny muted">${esc(first.r.name)} · ~${first.r.est || routineEst(first.r)} min</p></div></div>` : ''}
+      ${first ? `<div class="item"><span class="ico r">${ic('play')}</span><div class="grow"><b>Première séance : ${esc(first.name)}</b><p class="tiny muted">~${first.est || routineEst(first)} min · quand tu veux</p></div></div>` : ''}
       ${g ? `<div class="item"><span class="ico v">${ic('pin')}</span><div class="grow"><b>${esc(g.name)}</b><p class="tiny muted">Ta salle principale</p></div></div>` : ''}
       ${m ? `<div class="item"><span class="ico y">${ic('food')}</span><div class="grow"><b>${fmtN(m.kcal, 0)} kcal / jour</b><p class="tiny muted">Protéines ${m.prot} g · Glucides ${m.carb} g · Lipides ${m.fat} g</p></div></div>` : ''}
     </div>
-    <div class="card flat" style="margin-top:14px;text-align:left;width:100%"><p class="small"><b>Comment ça marche ?</b></p><p class="small muted" style="margin-top:6px;line-height:1.5">Le jour d'une séance, appuie sur <b>Démarrer</b> depuis l'accueil (ou sur le bouton <b>+</b> en bas). Remplis ton poids et tes reps, valide chaque série avec ✓ : le chrono de repos se lance tout seul.</p></div>
+    <div class="card flat" style="margin-top:14px;text-align:left;width:100%"><p class="small"><b>Comment ça marche ?</b></p><p class="small muted" style="margin-top:6px;line-height:1.5">Quand tu vas à la salle, appuie sur <b>Commencer la séance</b> sur l'accueil. Une fois terminée, l'appli te prépare la suivante. Remplis ton poids et tes reps, valide chaque série avec ✓ : le chrono de repos se lance tout seul.</p></div>
     <div class="welcome-foot"><button class="btn primary" data-a="readyGo">Découvrir mon appli</button></div></div>`;
 }
 function applyProgram(a) {
@@ -600,9 +629,9 @@ function applyProgram(a) {
   const sessions = gen.sessions.map(s => {
     const r = { id: uid(), name: s.name, sub: s.sub, items: s.items, programId: pid, loc: s.loc, est: s.est };
     S.routines.push(r);
-    return { dow: s.dow, routineId: r.id, loc: s.loc, est: s.est, extra: !!s.extra };
+    return { routineId: r.id };
   });
-  S.program = { id: pid, createdAt: Date.now(), answers: a, name: gen.name, split: gen.split, sessions, tips: gen.tips };
+  S.program = { id: pid, createdAt: Date.now(), answers: a, name: gen.name, split: gen.split, sessions, next: 0, tips: gen.tips };
   S.settings.weekGoal = a.days.length;
   S.onboarded = true;
   save();
@@ -1055,7 +1084,7 @@ function viewMacros() {
   h += `<div class="card center"><div style="display:flex;justify-content:center">${ring(1, 170, 14, `<b style="font-size:34px;letter-spacing:-.04em">${fmtN(m.kcal, 0)}</b><div class="small muted">kcal / jour</div>`)}</div>
     <p class="small muted" style="margin-top:10px">Dépense estimée ${fmtN(m.tdee, 0)} kcal${m.kcal !== m.tdee ? ` · ${m.kcal > m.tdee ? 'surplus +' : 'déficit '}${fmtN(m.kcal - m.tdee, 0)}` : ' · maintien'}</p></div>`;
   h += `<div class="grid3" style="margin-top:12px">${[['Protéines', m.prot, 4, 'var(--red)'], ['Glucides', m.carb, 4, 'var(--yellow)'], ['Lipides', m.fat, 9, 'var(--blue)']].map(([l, g, k, c]) => `<div class="stat"><b>${g}<span style="font-size:14px"> g</span></b><span>${l}</span><div class="track" style="margin-top:8px"><div class="fill" style="width:${g * k / tot * 100}%;background:${c}"></div></div></div>`).join('')}</div>`;
-  h += `<div class="card flat" style="margin-top:12px"><div class="tip"><span class="em">💧</span><p class="muted">Eau : environ <b>${fmtN(m.water, 1)} L</b> par jour, plus 0,5 L par heure d'entraînement.</p></div><div class="tip"><span class="em">ℹ️</span><p class="muted">Estimation (formule Mifflin-St Jeor, ${S.program ? S.program.sessions.filter(s => !s.extra).length : S.settings.weekGoal} séances/sem). Ajuste selon l'évolution de ton poids sur 2-3 semaines.</p></div></div>`;
+  h += `<div class="card flat" style="margin-top:12px"><div class="tip"><span class="em">💧</span><p class="muted">Eau : environ <b>${fmtN(m.water, 1)} L</b> par jour, plus 0,5 L par heure d'entraînement.</p></div><div class="tip"><span class="em">ℹ️</span><p class="muted">Estimation (formule Mifflin-St Jeor, ${S.settings.weekGoal} séances/sem). Ajuste selon l'évolution de ton poids sur 2-3 semaines.</p></div></div>`;
   return h;
 }
 function viewBag() {
@@ -1290,12 +1319,14 @@ function finishWorkout() {
     }
   }
   w.entries.forEach(e => e.sets.forEach(s => { delete s.phw; delete s.phr; }));
+  advanceRotation(w);
   S.workouts.push(w); S.active = null; ui.focus = false; stopRest(); save(); updateWake();
   R.tab = 'stats'; ui.statsTab = 'hist'; R.stack = [{ type: 'workout', id: w.id }]; render();
   const wk = S.workouts.filter(x => x.start >= startOfWeek(Date.now())).length, goal = Math.max(1, S.settings.weekGoal);
   openSheet('Séance terminée 🎉', `<div class="center" style="margin:6px 0 16px;display:flex;flex-direction:column;align-items:center">${ring(Math.min(1, wk / goal), 120, 12, `<b style="font-size:28px">${wk}</b><span class="dim">/${goal}</span>`)}<p class="small muted" style="margin-top:8px">séances cette semaine</p></div>
     <div class="grid3"><div class="stat"><b>${fmtDur(w.end - w.start)}</b><span>Durée</span></div><div class="stat"><b>${woSets(w)}</b><span>Séries</span></div><div class="stat"><b>${fmtN(woVolume(w), 0)}</b><span>${U()}</span></div></div>
     ${prs ? `<div class="hero center" style="margin-top:12px;padding:16px"><b class="display" style="font-size:22px">🏆 ${plural(prs, 'record')} battu${prs > 1 ? 's' : ''} !</b></div>` : ''}
+    ${w.rot && nextPlan().r ? `<div class="card flat row" style="margin-top:12px"><span class="ico g">${ic('arrow')}</span><div class="grow"><p class="tiny muted">La prochaine fois</p><b>${esc(nextPlan().r.name)}</b></div></div>` : ''}
     ${w.routineId ? '' : `<button class="btn" style="margin-top:14px" data-a="saveAsRoutine" data-id="${w.id}">Enregistrer comme routine</button>`}
     <button class="btn primary" style="margin-top:10px" data-a="closeSheet">Fermer</button>`);
 }
@@ -1327,13 +1358,13 @@ const A = {
   promptOk: () => { const v = {}; promptSheet._fields.forEach(f => v[f.k] = $('#pf_' + f.k).value); closeSheet(); promptSheet._fn(v); },
   fab: () => {
     if (S.active) return A.resume();
-    const tp = todayPlan();
-    const prog = S.program ? S.program.sessions.map(s => S.routines.find(r => r.id === s.routineId)).filter(Boolean) : [];
-    const mine = S.routines.filter(r => !r.programId);
+    const tp = nextPlan();
+    const prog = [...new Set(rotation().map(x => x.r))];
+    const mine = S.routines.filter(r => !r.programId && !prog.includes(r));
     const row = r => `<button class="item" data-a="startRoutine" data-id="${r.id}"><div class="grow"><p class="ell" style="font-weight:600">${esc(r.name)}</p><p class="tiny dim">${plural(r.items.length, 'exercice')}${r.loc ? ' · ' + (r.loc === 'home' ? 'Maison' : 'Salle') : ''}</p></div><span class="ico g" style="width:32px;height:32px">${ic('play')}</span></button>`;
-    openSheet('Démarrer', `${tp && tp.s && tp.r && !tp.done ? `<div class="hero" style="padding:18px"><p class="eyebrow">Prévu aujourd'hui</p><h2 style="font-size:22px">${esc(tp.r.name)}</h2><button class="btn" data-a="startRoutine" data-id="${tp.r.id}">${ic('play')} Démarrer</button></div>` : ''}
+    openSheet('Démarrer', `${tp && tp.r ? `<div class="hero" style="padding:18px"><p class="eyebrow">Prochaine de ta rotation</p><h2 style="font-size:22px">${esc(tp.r.name)}</h2><button class="btn" data-a="startRoutine" data-id="${tp.r.id}">${ic('play')} Démarrer</button></div>` : ''}
       <button class="btn" style="margin-top:12px" data-a="startEmpty">${ic('plus')} Séance libre</button>
-      ${prog.length ? `<h2>Programme</h2><div class="list">${prog.map(row).join('')}</div>` : ''}
+      ${prog.length ? `<h2>Ta rotation</h2><div class="list">${prog.map(row).join('')}</div>` : ''}
       ${mine.length ? `<h2>Mes routines</h2><div class="list">${mine.map(row).join('')}</div>` : ''}`);
   },
   startEmpty: () => startWorkout(`Séance du ${fmtDate(Date.now(), { weekday: 'long' })}`, []),
@@ -1341,7 +1372,7 @@ const A = {
   newRoutine: () => { const r = { id: uid(), name: 'Nouvelle routine', items: [], loc: 'gym' }; S.routines.push(r); save(); go({ type: 'routine', id: r.id }); },
   editRoutine: el => go({ type: 'routine', id: el.dataset.id }),
   dupRoutine: el => { const r = S.routines.find(x => x.id === el.dataset.id); const n = JSON.parse(JSON.stringify(r)); n.id = uid(); n.name += ' (copie)'; delete n.programId; S.routines.push(n); save(); R.stack.pop(); go({ type: 'routine', id: n.id }); },
-  delRoutine: el => confirmSheet('Supprimer la routine ?', 'Ton historique est conservé.', 'Supprimer', () => { S.routines = S.routines.filter(r => r.id !== el.dataset.id); save(); back(); }),
+  delRoutine: el => confirmSheet('Supprimer la routine ?', 'Ton historique est conservé.', 'Supprimer', () => { if (S.program) editRotation(l => { for (let i = l.length - 1; i >= 0; i--) if (l[i].routineId === el.dataset.id) l.splice(i, 1); }); S.routines = S.routines.filter(r => r.id !== el.dataset.id); save(); back(); }),
   routineLoc: () => { const r = S.routines.find(x => x.id === page().id); r.loc = r.loc === 'home' ? 'gym' : 'home'; save(); render(); },
   riAdd: () => { const r = S.routines.find(x => x.id === page().id); openPicker('multi', ids => { ids.forEach(id => r.items.push({ exId: id, sets: 3, reps: ex(id).kind === 't' ? '30-45' : '8-12', rest: '' })); r.est = routineEst(r); save(); render(); }); },
   riMenu: el => {
@@ -1362,8 +1393,7 @@ const A = {
     a[k] = v; const auto = ui.wzAuto; render();
     if (auto) setTimeout(() => { if (ui.wz && page() && page().type === 'wizard') A.wzNext(); }, 220);
   },
-  wzDays: el => { ui.wz.a.days = [...DEFAULT_DAYS[+el.dataset.n]]; render(); },
-  wzDay: el => { const a = ui.wz.a, d = +el.dataset.d, i = a.days.indexOf(d); i >= 0 ? a.days.splice(i, 1) : a.days.push(d); render(); },
+  wzDays: el => { ui.wz.a.days = Array.from({ length: +el.dataset.n }, (_, i) => i); render(); },
   wzLoc: el => { const a = ui.wz.a, d = el.dataset.d; a.dayLoc[d] = (a.dayLoc[d] || 'gym') === 'gym' ? 'home' : 'gym'; render(); },
   wzNext: () => {
     const wz = ui.wz, a = wz.a, steps = wzSteps(a, wz.onb), st = steps[wz.step];
@@ -1387,10 +1417,39 @@ const A = {
   }); },
   tipOk: el => { S.tips[el.dataset.k] = true; save(); render(); },
   installHelp: () => openSheet('Installer l\'appli', `<div class="stack small"><div class="tip"><span class="em">1️⃣</span><p>Ouvre l'appli dans <b>Safari</b>.</p></div><div class="tip"><span class="em">2️⃣</span><p>Appuie sur le bouton <b>Partager</b> (le carré avec une flèche vers le haut).</p></div><div class="tip"><span class="em">3️⃣</span><p>Choisis <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</p></div><p class="muted" style="margin-top:12px">L'appli s'ouvrira en plein écran et marchera même sans réseau.</p></div>`),
+  rotMenu: el => {
+    const i = +el.dataset.i, pg = S.program, l = pg.sessions, r = S.routines.find(x => x.id === l[i].routineId);
+    const mv = d => () => editRotation(l => { [l[i], l[i + d]] = [l[i + d], l[i]]; });
+    menu(r.name, [
+      ...(i !== pg.next ? [{ label: 'Mettre en prochaine séance', fn: () => { pg.next = i; save(); render(); toast('Prochaine : ' + r.name); } }] : l.length > 1 ? [{ label: 'Passer à la suivante', fn: () => { pg.next = (i + 1) % l.length; save(); render(); toast('Prochaine : ' + nextPlan().r.name); } }] : []),
+      { label: 'Voir et modifier les exercices', fn: () => go({ type: 'routine', id: r.id }) },
+      ...(i > 0 ? [{ label: 'Monter', fn: mv(-1) }] : []), ...(i < l.length - 1 ? [{ label: 'Descendre', fn: mv(1) }] : []),
+      { label: 'Répéter cette séance dans la rotation', fn: () => { editRotation(l => l.push({ routineId: r.id })); toast('Ajoutée à la fin'); } },
+      { label: 'Retirer de la rotation', danger: true, fn: () => {
+        // rien n'est perdu : une séance générée qui n'est plus utilisée passe dans « Mes routines »
+        editRotation(l => l.splice(i, 1)); if (!l.some(x => x.routineId === r.id)) delete r.programId; save(); render();
+      } },
+    ]);
+  },
+  rotAdd: () => {
+    const used = [...new Set(rotation().map(x => x.r))], others = S.routines.filter(r => !used.includes(r));
+    const add = r => () => { editRotation(l => l.push({ routineId: r.id })); toast(r.name + ' ajoutée ✓'); };
+    const a = S.program.answers, A2 = { ...a, lvl: LEVELS.find(l => l.k === a.exp).lvl }, loc = a.place === 'home' ? 'home' : 'gym';
+    const preset = (key, name) => ({ label: `✨ ${name}`, fn: () => {
+      const b = buildSession(key, loc, A2, exByName);
+      const r = { id: uid(), name, sub: SESSIONS[key].sub || '', items: b.items, programId: S.program.id, loc, est: b.est };
+      S.routines.push(r); add(r)();
+    } });
+    menu('Ajouter à la rotation', [
+      ...used.map(r => ({ label: `🔁 ${esc(r.name)} (encore une fois)`, fn: add(r) })),
+      ...others.map(r => ({ label: `📋 ${esc(r.name)}`, fn: add(r) })),
+      preset('upA', 'Haut du corps'), preset('loA', 'Jambes'), preset('abs', 'Abdos'), preset('push', 'Push'), preset('pull', 'Pull'), preset('fbA', 'Full body'), preset('cardio', 'Cardio & gainage'),
+    ]);
+  },
   programMenu: () => menu('Programme', [
     { label: 'Modifier mes réponses', fn: () => startWizard(S.program.answers) },
     { label: 'Nouveau questionnaire', fn: () => startWizard() },
-    { label: 'Supprimer le programme', danger: true, fn: () => confirmSheet('Supprimer le programme ?', 'Les séances du programme seront retirées. Ton historique reste.', 'Supprimer', () => { S.routines = S.routines.filter(r => r.programId !== S.program.id); S.program = null; save(); render(); }) },
+    { label: 'Supprimer le programme', danger: true, fn: () => confirmSheet('Supprimer le programme ?', 'Les séances générées seront retirées. Tes routines et ton historique restent.', 'Supprimer', () => { S.routines = S.routines.filter(r => r.programId !== S.program.id); S.program = null; save(); render(); }) },
   ]),
 
   wkAddEx: () => openPicker('multi', ids => { const w = curW(); ids.forEach(id => w.entries.push(newEntry(id, 3))); save(); render(); setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50); }),
@@ -1467,7 +1526,7 @@ const A = {
     menu(w.name, [
       { label: 'Modifier la séance', fn: () => { A._editBackup = JSON.parse(JSON.stringify(w)); S.editing = w.id; render(); window.scrollTo(0, 0); } },
       { label: 'Enregistrer comme routine', fn: () => A.saveAsRoutine({ dataset: { id: w.id } }) },
-      { label: 'Supprimer la séance', danger: true, fn: () => confirmSheet('Supprimer cette séance ?', 'Action irréversible.', 'Supprimer', () => { S.workouts = S.workouts.filter(x => x.id !== w.id); save(); back(); }) },
+      { label: 'Supprimer la séance', danger: true, fn: () => confirmSheet('Supprimer cette séance ?', 'Action irréversible.', 'Supprimer', () => { S.workouts = S.workouts.filter(x => x.id !== w.id); rewindRotation(w); save(); back(); }) },
     ]);
   },
   repeatWorkout: el => { const w = S.workouts.find(x => x.id === el.dataset.id); startWorkout(w.name, entriesFromWorkout(w), S.routines.find(r => r.id === w.routineId)); },
