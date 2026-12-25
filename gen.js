@@ -34,6 +34,7 @@ const SESSIONS = {
   upB: { name: 'Haut du corps B', p: ['vPull', 'chestI', 'hPull', 'lat', 'chestFly', 'tri', 'bi', 'rear'], v: 1 },
   loA: { name: 'Bas du corps A', p: ['squat', 'hinge', 'quadIso', 'ham', 'calf', 'core', 'glute'] },
   loB: { name: 'Bas du corps B', p: ['hinge', 'squat', 'glute', 'ham', 'quadIso', 'calf', 'core'], v: 1 },
+  abs: { name: 'Abdos', sub: 'Abdos · gainage', p: ['core', 'core', 'core', 'core', 'core'] },
   mob: { name: 'Mobilité & cardio léger', p: [], special: 'mob' },
   cardio: { name: 'Cardio & gainage', p: [], special: 'cardio' },
 };
@@ -68,8 +69,6 @@ const AVOID = {
 };
 const PRIO = { Pectoraux: ['chestI', 'chestFly'], Dos: ['hPull', 'vPull'], 'Épaules': ['lat', 'rear'], Bras: ['bi', 'tri'], Jambes: ['quadIso', 'ham'], Fessiers: ['glute'], Abdos: ['core'] };
 const DAY_SHORT = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-const DAY_LONG = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
-const DEFAULT_DAYS = { 1: [2], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6] };
 
 function scheme(goal, lvl, iso, kind) {
   if (kind === 't') {
@@ -172,7 +171,7 @@ function pickSplit(A) {
     7: [['push', 'PPL ×2 + récup'], ['pull'], ['legs'], ['push'], ['pull'], ['legs'], ['mob']],
   }[n];
   // Deuxième passage PPL : variantes
-  return { label: map[0][1], keys: map.map(m => m[0]), variants: map.map((m, i) => (n >= 6 && i >= 3) ? 1 : 0) };
+  return { label: map[0][1], keys: map.map(m => m[0]), variants: map.map((m, i) => (n >= 6 && i >= 3 && m[0] !== 'mob') ? 1 : 0) };
 }
 
 function generateProgram(A, lookup) {
@@ -184,21 +183,17 @@ function generateProgram(A, lookup) {
     const base = SESSIONS[key];
     const sess = split.variants[i] ? buildSessionVariant(key, loc, A, lookup) : buildSession(key, loc, A, lookup);
     const name = base.name + (split.variants[i] ? ' B' : '') + (A.place === 'both' && loc === 'home' ? ' · Maison' : '');
-    return { dow, key, loc, name, sub: base.sub || '', items: sess.items, est: sess.est };
+    return { key, loc, name, sub: base.sub || '', items: sess.items, est: sess.est };
   });
   if (A.cardio === 'dedie') {
-    const free = [0, 1, 2, 3, 4, 5, 6].filter(d => !days.includes(d));
-    if (free.length) {
-      const dow = free[Math.floor(free.length / 2)];
-      const loc = A.place === 'home' ? 'home' : 'gym';
-      const c = buildSession('cardio', loc, A, lookup);
-      sessions.push({ dow, key: 'cardio', loc, name: SESSIONS.cardio.name, sub: 'Zone 2', items: c.items, est: c.est, extra: true });
-    }
+    const loc = A.place === 'home' ? 'home' : 'gym';
+    const c = buildSession('cardio', loc, A, lookup);
+    sessions.push({ key: 'cardio', loc, name: SESSIONS.cardio.name, sub: 'Zone 2', items: c.items, est: c.est });
   }
   return {
     name: `${GOALS[A.goal].label}`,
-    split: `${split.label} · ${A.days.length} j/sem`,
-    sessions: sessions.sort((a, b) => a.dow - b.dow),
+    split: `${split.label} · ${A.days.length} séances/sem`,
+    sessions,
     tips: buildTips(A),
   };
 }

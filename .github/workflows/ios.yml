@@ -3,7 +3,7 @@ name: Build iOS app
 # dans les Releases. À installer avec Sideloadly (Windows/Mac) et un identifiant Apple.
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
     paths-ignore: ['README.md']
   workflow_dispatch:
 
