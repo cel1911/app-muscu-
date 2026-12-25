@@ -177,8 +177,8 @@ Object.assign(A, {
 (async () => {
   if (!NATIVE && /[?&](code|error)=/.test(location.search)) await spHandleRedirect(location.href);
   if (NATIVE && window.Capacitor.nativeCallback) {
-    try { window.Capacitor.nativeCallback('App', 'addListener', { eventName: 'appUrlOpen' }, data => { if (data && data.url && data.url.startsWith(SP_REDIRECT_NATIVE)) spHandleRedirect(data.url); }); } catch (e) {}
-    const l = await nat('App', 'getLaunchUrl'); if (l && l.url && l.url.startsWith(SP_REDIRECT_NATIVE)) spHandleRedirect(l.url);
+    try { window.Capacitor.nativeCallback('App', 'addListener', { eventName: 'appUrlOpen' }, data => { if (data && data.url) { if (data.url.startsWith(SP_REDIRECT_NATIVE)) spHandleRedirect(data.url); else openLink(data.url); } }); } catch (e) {}
+    const l = await nat('App', 'getLaunchUrl'); if (l && l.url && !sessionStorage.getItem('lien')) { sessionStorage.setItem('lien', '1'); if (l.url.startsWith(SP_REDIRECT_NATIVE)) spHandleRedirect(l.url); else openLink(l.url); }
   }
   if (S.spotify) spPoll(true);
   setInterval(() => { if (S.spotify && document.querySelector('[data-music]')) spPoll(); }, 5000);

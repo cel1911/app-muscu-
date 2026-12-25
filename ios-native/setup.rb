@@ -3,7 +3,8 @@ require 'xcodeproj'
 require 'fileutils'
 root = File.expand_path('..', __dir__)
 app = File.join(root, 'ios/App')
-FileUtils.cp(%w[MuscuActivity.swift LiveActivityPlugin.swift].map { |f| File.join(__dir__, f) }, File.join(app, 'App'))
+demo = ENV['DEMO'] == '1'
+FileUtils.cp(%w[MuscuActivity.swift MuscuStore.swift MuscuWidgetViews.swift LiveActivityPlugin.swift muscu.entitlements].map { |f| File.join(__dir__, f) }, File.join(app, 'App'))
 FileUtils.cp_r(File.join(__dir__, 'MuscuLive'), app)
 
 scene = File.join(app, 'App/SceneDelegate.swift')
@@ -19,24 +20,40 @@ Xcodeproj::Plist.write_to_path(info, plist)
 project = Xcodeproj::Project.open(File.join(app, 'App.xcodeproj'))
 target = project.targets.find { |t| t.name == 'App' } or abort 'Cible App introuvable'
 group = project.main_group.find_subpath('App', false) or abort 'Groupe App introuvable'
-shared = group.new_reference('MuscuActivity.swift')
-target.add_file_references([shared, group.new_reference('LiveActivityPlugin.swift')])
+shared = %w[MuscuActivity.swift MuscuStore.swift].map { |f| group.new_reference(f) }
+views = group.new_reference('MuscuWidgetViews.swift')
+target.add_file_references(shared + [group.new_reference('LiveActivityPlugin.swift')])
+target.build_configurations.each { |c| c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/muscu.entitlements' }
 
-ext = project.new_target(:app_extension, 'MuscuLive', :ios, '16.2')
+ext = project.new_target(:app_extension, 'MuscuLive', :ios, '17.0')
 live = project.main_group.new_group('MuscuLive', 'MuscuLive')
-ext.add_file_references([shared, live.new_reference('MuscuLive.swift')])
+knight = live.new_reference('cavalier.jpg')
+ext.add_file_references(shared + [views, live.new_reference('MuscuLive.swift'), live.new_reference('MuscuWidgets.swift')])
+ext.add_resources([knight])
 live.new_reference('Info.plist')
 ext.frameworks_build_phase.clear # liens automatiques en Swift
 ext.build_configurations.each do |c|
   c.build_settings.merge!(
     'PRODUCT_BUNDLE_IDENTIFIER' => 'fr.muscu.app.live', 'PRODUCT_NAME' => '$(TARGET_NAME)', 'INFOPLIST_FILE' => 'MuscuLive/Info.plist',
     'GENERATE_INFOPLIST_FILE' => 'NO', 'SWIFT_VERSION' => '5.0', 'TARGETED_DEVICE_FAMILY' => '1,2', 'SKIP_INSTALL' => 'YES',
-    'IPHONEOS_DEPLOYMENT_TARGET' => '16.2', 'MARKETING_VERSION' => '1.0', 'CURRENT_PROJECT_VERSION' => '1', 'APPLICATION_EXTENSION_API_ONLY' => 'YES'
+    'IPHONEOS_DEPLOYMENT_TARGET' => '17.0', 'CODE_SIGN_ENTITLEMENTS' => 'App/muscu.entitlements', 'MARKETING_VERSION' => '1.0', 'CURRENT_PROJECT_VERSION' => '1', 'APPLICATION_EXTENSION_API_ONLY' => 'YES'
   )
 end
 target.add_dependency(ext)
 embed = target.new_copy_files_build_phase('Embed App Extensions')
 embed.symbol_dst_subfolder_spec = :plug_ins
 embed.add_file_reference(ext.product_reference).settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+if demo # compilation d'essai : rendu des widgets et séance fictive
+  FileUtils.cp(File.join(__dir__, 'demo/Demo.swift'), File.join(app, 'App'))
+  target.add_file_references([views, group.new_reference('Demo.swift')])
+  target.add_resources([knight])
+  target.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0' }
+  delegate = File.join(app, 'App/AppDelegate.swift')
+  File.write(delegate, File.read(delegate).sub('return true', "Demo.run()\n        return true"))
+  www = File.join(app, 'App/public')
+  FileUtils.cp(File.join(__dir__, 'demo/demo.js'), www)
+  index = File.join(www, 'index.html')
+  File.write(index, File.read(index).sub('</body>', '<script src="demo.js"></script></body>'))
+end
 project.save
 puts 'Extension MuscuLive ajoutée'

@@ -973,6 +973,7 @@ function viewMore() {
     <button class="item chev" data-a="go" data-p="library"><span class="ico">${ic('book')}</span><span class="grow">Bibliothèque d'exercices</span><span class="small dim">${S.exercises.length}</span></button>
     <button class="item chev" data-a="editWidgets"><span class="ico">${ic('grid')}</span><span class="grow">Widgets de l'accueil</span></button>
     <button class="item chev" data-a="go" data-p="music"><span class="ico gr">${ic('music')}</span><span class="grow">Musique (Spotify)</span><span class="small dim">${S.spotify ? 'Connecté' : ''}</span></button>
+    ${NATIVE ? `<button class="item chev" data-a="widgetHelp"><span class="ico v">${ic('home')}</span><span class="grow">Widgets de l'iPhone</span></button>` : ''}
     <button class="item chev" data-a="go" data-p="settings"><span class="ico">${ic('gear')}</span><span class="grow">Réglages</span></button>
     <button class="item chev" data-a="go" data-p="data"><span class="ico">${ic('data')}</span><span class="grow">Sauvegarde & données</span></button></div>
     <p class="tiny dim center" style="margin-top:24px">Tes données restent sur cet iPhone.</p>`;
@@ -1419,6 +1420,9 @@ const A = {
     S.gyms.push(g); save(); if (ctx === 'sheet') go({ type: 'gym', id: g.id }); else { render(); toast(g.name + ' ajoutée ✓'); }
   }); },
   tipOk: el => { S.tips[el.dataset.k] = true; save(); render(); },
+  widgetHelp: () => openSheet('Widgets de l\'iPhone', `<div class="stack small"><div class="tip"><span class="em">1️⃣</span><p>Appuie longtemps sur un espace vide de l'écran d'accueil.</p></div><div class="tip"><span class="em">2️⃣</span><p>Touche <b>Modifier</b> en haut à gauche, puis <b>Ajouter un widget</b>.</p></div><div class="tip"><span class="em">3️⃣</span><p>Cherche <b>Muscu</b> et choisis : prochaine séance, semaine, récupération, eau ou tableau de bord.</p></div>
+    <p class="muted" style="margin-top:12px">Il y en a aussi pour l'écran verrouillé.</p>
+    <p class="tiny dim" style="margin-top:12px">Liaison avec les widgets : ${widgetChannel === 'aucun' ? '<b style="color:var(--red)">bloquée par la signature de l\'appli</b>. Les widgets resteront vides.' : widgetChannel ? `<b style="color:var(--green)">active</b> (${widgetChannel})` : 'en attente'}</p></div>`),
   installHelp: () => openSheet('Installer l\'appli', `<div class="stack small"><div class="tip"><span class="em">1️⃣</span><p>Ouvre l'appli dans <b>Safari</b>.</p></div><div class="tip"><span class="em">2️⃣</span><p>Appuie sur le bouton <b>Partager</b> (le carré avec une flèche vers le haut).</p></div><div class="tip"><span class="em">3️⃣</span><p>Choisis <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</p></div><p class="muted" style="margin-top:12px">L'appli s'ouvrira en plein écran et marchera même sans réseau.</p></div>`),
   rotMenu: el => {
     const i = +el.dataset.i, pg = S.program, l = pg.sessions, r = S.routines.find(x => x.id === l[i].routineId);

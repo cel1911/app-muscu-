@@ -149,5 +149,8 @@ struct MuscuLiveActivity: Widget {
 
 @main
 struct MuscuLiveBundle: WidgetBundle {
-    var body: some Widget { MuscuLiveActivity() }
+    var body: some Widget {
+        NextWidget(); WeekWidget(); RecoveryWidget(); WaterWidget(); DashWidget()
+        MuscuLiveActivity()
+    }
 }
