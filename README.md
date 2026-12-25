@@ -47,6 +47,9 @@ Pas de jours fixes : la prochaine séance dépend de la dernière terminée. La 
 - `ios-native/` : extension Live Activity en Swift (Dynamic Island, écran verrouillé) et son pont Capacitor, ajoutés au projet Xcode par `ios-native/setup.rb`. Dans Sideloadly, ne pas cocher la suppression des extensions.
 - `glass.js` : goutte de verre de la barre d'onglets, reflets et étirement qui suivent le doigt.
 
+## Widgets d'écran d'accueil
+Prochaine séance, semaine, récupération, eau et tableau de bord (`ios-native/MuscuWidgetViews.swift`). L'appli leur envoie son état via `widgetState()` dans `glass.js`, par un groupe partagé ou, à défaut, le trousseau (`MuscuStore.swift`). Lancé à la main sur une branche, le workflow iOS photographie widgets et Dynamic Island dans un simulateur.
+
 ## Crédits
 - Photos des exercices : [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domaine public (Unlicense).
 - Musique : Spotify Web API (chaque utilisateur crée sa propre clé sur developer.spotify.com, voir Profil › Musique dans l'appli).
