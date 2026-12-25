@@ -17,9 +17,50 @@ function liveState() {
   else if (rest) { st.restEnd = rest.end; st.restStart = rest.end - rest.total * 1000; }
   return st;
 }
+/* Widgets de l'écran d'accueil : lus par ios-native/MuscuWidgetViews.swift (struct Snapshot) */
+function widgetState() {
+  const n = nextPlan(), r = n && n.r, est = r ? r.est || routineEst(r) : 0, day = dayKey(Date.now()), last = {};
+  for (const w of S.workouts) for (const e of w.entries) if (workSets(e).length) { const m = ex(e.exId).muscle; last[m] = Math.max(last[m] || 0, w.end || w.start); }
+  return {
+    ...(S.active ? { active: S.active.name } : {}),
+    ...(r ? { next: { name: r.name, count: r.items.length, time: est >= 60 ? `~${Math.floor(est / 60)}h${String(est % 60).padStart(2, '0')}` : `~${est} min`, exercises: r.items.slice(0, 3).map(i => ex(i.exId).name) } } : {}),
+    ...(n && n.after ? { after: n.after.name } : {}),
+    goal: Math.max(1, Math.round(S.settings.weekGoal) || 1),
+    workouts: S.workouts.map(w => w.start).filter(t => t > Date.now() - 370 * DAY),
+    muscles: REC_GROUPS.map(([label, ms, full]) => ({ label, last: Math.max(0, ...ms.map(m => last[m] || 0)), full })),
+    water: { day, n: S.water[day] || 0, goal: Math.max(1, Math.round(S.settings.waterGoal) || 1) },
+  };
+}
+let widgetSent = null, widgetTimer = null, widgetChannel = null;
+function widgetSync() {
+  clearTimeout(widgetTimer);
+  widgetTimer = setTimeout(() => {
+    const json = JSON.stringify(widgetState()); if (json === widgetSent) return;
+    widgetSent = json; nat('LiveActivity', 'widgets', { json }).then(r => { widgetChannel = r ? r.channel : 'aucun'; });
+  }, 400);
+}
+// Verres d'eau ajoutés depuis le widget
+async function takeWater() {
+  const r = await nat('LiveActivity', 'takeWater'), taps = (r && r.taps) || {}, days = Object.keys(taps).filter(d => taps[d] > 0);
+  if (!days.length) return;
+  days.forEach(d => S.water[d] = (S.water[d] || 0) + taps[d]); save();
+  if (!document.activeElement.matches('input, textarea')) render();
+}
+// Liens fr.muscu.app:// ouverts par les widgets
+function openLink(url) {
+  if (!S.onboarded) return;
+  closeSheet(true);
+  if (S.active) return A.resume();
+  const n = nextPlan();
+  if (url.startsWith('fr.muscu.app://start') && n && n.r) return A.startRoutine({ dataset: { id: n.r.id } });
+  R.tab = 'home'; R.stack = []; render();
+}
+if (NATIVE) { takeWater(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') takeWater(); }); }
+
 let liveSent = null, liveTimer = null;
 function liveSync() {
   if (!NATIVE) return;
+  widgetSync();
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => {
     const st = liveState(), key = JSON.stringify(st);

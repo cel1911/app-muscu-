@@ -1,0 +1,24 @@
+import SwiftUI
+import UIKit
+
+// Compilation d'essai uniquement (DEMO=1) : enregistre une image de chaque widget dans Documents/.
+enum Demo {
+    static func run() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { if #available(iOS 17.0, *) { Task { @MainActor in shots() } } }
+    }
+    @available(iOS 17.0, *) @MainActor static func shots() {
+        guard let s = Snapshot.load() else { print("DEMO aucune donnée partagée"); return }
+        let now = Date(), S = CGSize(width: 158, height: 158), M = CGSize(width: 338, height: 158), L = CGSize(width: 338, height: 354)
+        save("1-prochaine", S, NextSmall(s: s), Knight()); save("2-prochaine-m", M, NextMedium(s: s), Knight())
+        save("3-semaine", S, WeekSmall(s: s, now: now), Skin.night); save("4-semaine-m", M, WeekMedium(s: s, now: now), Skin.night)
+        save("5-recup", S, RecoveryView(s: s, now: now, small: true), Skin.night); save("6-recup-m", M, RecoveryView(s: s, now: now), Skin.night)
+        save("7-eau", S, WaterView(s: s, now: now, taps: [MuscuStore.dayKey(now): 1]), Skin.night)
+        save("8-tableau", L, DashView(s: s, now: now), Knight()); save("9-vide", S, EmptyState(), Skin.night)
+    }
+    @available(iOS 17.0, *) @MainActor static func save(_ name: String, _ size: CGSize, _ view: some View, _ back: some View) {
+        let r = ImageRenderer(content: view.padding(16).frame(width: size.width, height: size.height).background(back).clipShape(RoundedRectangle(cornerRadius: 24)))
+        r.scale = 3
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? r.uiImage?.pngData()?.write(to: dir.appendingPathComponent("widget-\(name).png"))
+    }
+}

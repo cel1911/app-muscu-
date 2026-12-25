@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import ActivityKit
+import WidgetKit
 
 /// Contrôleur principal : enregistre le module « LiveActivity » auprès de Capacitor.
 class MuscuViewController: CAPBridgeViewController {
@@ -15,7 +16,9 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "LiveActivity"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "widgets", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeWater", returnType: CAPPluginReturnPromise)
     ]
     // Les appels sont traités un par un, dans l'ordre
     private var queue: Task<Void, Never>?
@@ -59,6 +62,20 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 } catch { call.reject(error.localizedDescription) }
             }
         }
+    }
+
+    /// Enregistre l'état pour les widgets de l'écran d'accueil et les rafraîchit
+    @objc func widgets(_ call: CAPPluginCall) {
+        let channel = MuscuStore.write("etat", call.getString("json") ?? "{}")
+        WidgetCenter.shared.reloadAllTimelines()
+        call.resolve(["channel": channel])
+    }
+
+    /// Verres ajoutés depuis le widget : l'appli les reprend, puis le compteur repart de zéro
+    @objc func takeWater(_ call: CAPPluginCall) {
+        let taps = MuscuStore.waterTaps()
+        if !taps.isEmpty { MuscuStore.setWaterTaps([:]) }
+        call.resolve(["taps": taps])
     }
 
     @objc func end(_ call: CAPPluginCall) {
