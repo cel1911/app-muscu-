@@ -58,7 +58,7 @@ struct Knight: View {
             if let p = Bundle.main.path(forResource: "cavalier", ofType: "jpg"), let img = UIImage(contentsOfFile: p) {
                 Color.clear.overlay(Image(uiImage: img).resizable().scaledToFill()).clipped()
             }
-            LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.45), Color(red: 0.05, green: 0.03, blue: 0.12).opacity(0.94)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0.4), Color(red: 0.05, green: 0.03, blue: 0.12).opacity(0.94)], startPoint: .top, endPoint: .bottom)
         }
     }
 }
@@ -76,7 +76,7 @@ struct Ring<Inside: View>: View {
 }
 struct Head: View {
     var icon: String; var text: String; var color = Skin.lilac
-    var body: some View { Label(text, systemImage: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(color).lineLimit(1) }
+    var body: some View { Label(text, systemImage: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(color).lineLimit(1).shadow(color: .black.opacity(0.9), radius: 3) }
 }
 struct EmptyState: View {
     var body: some View {
@@ -182,7 +182,7 @@ struct Muscles: View {
     var s: Snapshot; var now: Date; var small = false
     var body: some View {
         let sorted = small ? Array(s.muscles.sorted { Snapshot.recovered($0, now) < Snapshot.recovered($1, now) }.prefix(4)) : s.muscles
-        VStack(spacing: small ? 9 : 5) {
+        VStack(spacing: small ? 9 : 2.5) {
             ForEach(sorted, id: \.label) { m in
                 let v = Snapshot.recovered(m, now), color: Color = v >= 0.9 ? .green : v >= 0.55 ? .yellow : .red
                 if small {
@@ -204,7 +204,7 @@ struct Muscles: View {
 struct RecoveryView: View {
     var s: Snapshot; var now: Date; var small = false
     var body: some View {
-        VStack(alignment: .leading, spacing: small ? 9 : 7) { Head(icon: "bolt.heart.fill", text: "Récupération", color: .green); Muscles(s: s, now: now, small: small) }
+        VStack(alignment: .leading, spacing: small ? 9 : 5) { Head(icon: "bolt.heart.fill", text: "Récupération", color: .green); Muscles(s: s, now: now, small: small) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -244,10 +244,10 @@ struct WaterView: View {
 struct DashView: View {
     var s: Snapshot; var now: Date
     var body: some View {
-        VStack(spacing: 14) {
-            NextMedium(s: s).frame(height: 118)
+        VStack(spacing: 11) {
+            NextMedium(s: s).frame(height: 108)
             Divider().overlay(.white.opacity(0.2))
-            Days(s: s, now: now, size: 27)
+            Days(s: s, now: now, size: 25)
             Muscles(s: s, now: now)
         }
     }

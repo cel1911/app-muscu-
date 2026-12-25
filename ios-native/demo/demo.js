@@ -4,5 +4,5 @@ applyProgram({ goal: 'muscle', exp: '2a', days: [0, 1, 2, 3], duration: 60, plac
 [9, 7, 2, 1].forEach((d, k) => { const r = S.routines.find(x => x.id === S.program.sessions[k].routineId), start = Date.now() - d * DAY;
   const w = { id: uid(), name: r.name, routineId: r.id, start, end: start + 36e5, note: '', entries: r.items.map(i => ({ id: uid(), exId: i.exId, sets: [{ w: '50', r: '10', done: true, t: '' }] })) }; advanceRotation(w); S.workouts.push(w); });
 S.water[dayKey(Date.now())] = 4; ui.wz = null; R.stack = []; R.tab = 'home'; save(); render();
-setTimeout(() => openLink('fr.muscu.app://start'), 22000);
-setTimeout(() => { document.querySelector('.sets input').value = '60'; document.querySelector('.sets input').dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.check').click(); }, 24000);
+setTimeout(() => openLink('fr.muscu.app://start'), 30000);
+setTimeout(() => { document.querySelector('.sets input').value = '60'; document.querySelector('.sets input').dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.check').click(); }, 32000);
