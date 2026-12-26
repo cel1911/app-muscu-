@@ -47,6 +47,9 @@ Pas de jours fixes : la prochaine séance dépend de la dernière terminée. La 
 - `ios-native/` : extension Live Activity en Swift (Dynamic Island, écran verrouillé) et son pont Capacitor, ajoutés au projet Xcode par `ios-native/setup.rb`. Dans Sideloadly, ne pas cocher la suppression des extensions.
 - `glass.js` : goutte de verre de la barre d'onglets, reflets et étirement qui suivent le doigt.
 
+## Style
+Verre transparent : l'image reste derrière tous les écrans, les surfaces et les bulles sont définies à la fin de `style.css` (variables `--card-bg`, `--bubble`, `--rim`).
+
 ## Salle ou street
 Au lancement, on choisit Salle (avec poids) ou Street (poids du corps). La rotation est la même ; `buildStreet()` dans `gen.js` remplace les exercices selon le niveau et les douleurs, et chaque routine peut avoir sa version street personnalisée.
 

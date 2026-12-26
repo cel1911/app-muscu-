@@ -43,13 +43,13 @@ struct Snapshot: Codable {
 
 // ---------- Style ----------
 enum Skin {
-    static let violet = Color(red: 0.55, green: 0.36, blue: 0.96)
-    static let indigo = Color(red: 0.43, green: 0.36, blue: 0.99)
-    static let lilac = Color(red: 0.77, green: 0.71, blue: 0.99)
+    static let ice = Color(red: 0.80, green: 0.92, blue: 1.0)
+    static let soft = Color.white.opacity(0.85)
     static let blue = Color(red: 0.30, green: 0.79, blue: 1.0)
     static let dim = Color.white.opacity(0.62)
-    static let grad = LinearGradient(colors: [Color(red: 0.70, green: 0.55, blue: 1.0), indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let night = LinearGradient(colors: [Color(red: 0.16, green: 0.12, blue: 0.30), Color(red: 0.05, green: 0.04, blue: 0.10)], startPoint: .topTrailing, endPoint: .bottomLeading)
+    static let grad = LinearGradient(colors: [.white.opacity(0.46), .white.opacity(0.18)], startPoint: .top, endPoint: .bottom)
+    static let line = LinearGradient(colors: [.white, ice], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let night = LinearGradient(colors: [Color(red: 0.13, green: 0.24, blue: 0.44), Color(red: 0.04, green: 0.07, blue: 0.14)], startPoint: .topTrailing, endPoint: .bottomLeading)
 }
 struct Knight: View {
     var body: some View {
@@ -58,12 +58,12 @@ struct Knight: View {
             if let p = Bundle.main.path(forResource: "cavalier", ofType: "jpg"), let img = UIImage(contentsOfFile: p) {
                 Color.clear.overlay(Image(uiImage: img).resizable().scaledToFill()).clipped()
             }
-            LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0.4), Color(red: 0.05, green: 0.03, blue: 0.12).opacity(0.94)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0.4), Color(red: 0.03, green: 0.05, blue: 0.11).opacity(0.94)], startPoint: .top, endPoint: .bottom)
         }
     }
 }
 struct Ring<Inside: View>: View {
-    var value: Double; var width: CGFloat; var style = AnyShapeStyle(Skin.grad)
+    var value: Double; var width: CGFloat; var style = AnyShapeStyle(Skin.line)
     @ViewBuilder var inside: Inside
     var body: some View {
         ZStack {
@@ -75,13 +75,13 @@ struct Ring<Inside: View>: View {
     }
 }
 struct Head: View {
-    var icon: String; var text: String; var color = Skin.lilac
+    var icon: String; var text: String; var color = Skin.soft
     var body: some View { Label(text, systemImage: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(color).lineLimit(1).shadow(color: .black.opacity(0.9), radius: 3) }
 }
 struct EmptyState: View {
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: "dumbbell.fill").font(.title2).foregroundStyle(Skin.lilac)
+            Image(systemName: "dumbbell.fill").font(.title2).foregroundStyle(Skin.soft)
             Text("Ouvre Muscu une fois pour remplir ce widget").font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.center).foregroundStyle(.white)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -93,11 +93,11 @@ struct NextSmall: View {
     var s: Snapshot
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Head(icon: s.active == nil ? "dumbbell.fill" : "bolt.fill", text: s.active == nil ? "Prochaine" : "En cours", color: s.active == nil ? Skin.lilac : .yellow)
+            Head(icon: s.active == nil ? "dumbbell.fill" : "bolt.fill", text: s.active == nil ? "Prochaine" : "En cours", color: s.active == nil ? Skin.soft : .yellow)
             Spacer(minLength: 0)
             Text(s.active ?? s.next?.name ?? "Rotation vide").font(.system(size: 21, weight: .bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
             if let n = s.next, s.active == nil { Text("\(n.count) exos · \(n.time)").font(.system(size: 12, weight: .medium)).foregroundStyle(Skin.dim).lineLimit(1) }
-            if let a = s.after, s.active == nil { Text("Puis \(a)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Skin.lilac).lineLimit(1) }
+            if let a = s.after, s.active == nil { Text("Puis \(a)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Skin.soft).lineLimit(1) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -114,7 +114,7 @@ struct NextMedium: View {
                 Spacer(minLength: 4)
                 Link(destination: URL(string: "fr.muscu.app://start")!) {
                     Label(s.active == nil ? "Commencer" : "Reprendre", systemImage: "play.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 9).background(Skin.grad, in: Capsule())
+                        .padding(.horizontal, 14).padding(.vertical, 9).background(Skin.grad, in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.45), lineWidth: 1))
                 }
             }
         }
@@ -150,7 +150,7 @@ struct Days: View {
                 VStack(spacing: 5) {
                     ZStack {
                         if done.contains(i) {
-                            Circle().fill(Skin.grad)
+                            Circle().fill(Skin.grad).overlay(Circle().strokeBorder(.white.opacity(0.45), lineWidth: 1))
                             Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .heavy)).foregroundStyle(.white)
                         } else { Circle().strokeBorder(.white.opacity(i == today ? 0.8 : 0.2), lineWidth: 2) }
                     }
@@ -171,7 +171,7 @@ struct WeekMedium: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(n >= s.goal ? "Objectif atteint 🎉" : "Encore \(s.goal - n) cette semaine").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
                 Days(s: s, now: now)
-                if let next = s.next { Text("Prochaine : \(next.name)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Skin.lilac).lineLimit(1) }
+                if let next = s.next { Text("Prochaine : \(next.name)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Skin.soft).lineLimit(1) }
             }
         }
     }
