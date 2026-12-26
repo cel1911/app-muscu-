@@ -83,7 +83,7 @@
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function draw() {
-    const w = innerWidth, h = Math.max(innerHeight, root.clientHeight), k = Math.min(devicePixelRatio || 1, 3);
+    const w = innerWidth, h = Math.max(innerHeight, root.clientHeight), k = Math.min(devicePixelRatio || 1, sharp);
     if (w !== W || h !== H || k !== dpr) { W = w; H = h; dpr = k; cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.style.height = h + 'px'; }
     gl.viewport(0, 0, cv.width, cv.height);
     const s = Math.max(W / pic.width, H / pic.height), iw = pic.width * s, ih = pic.height * s;
@@ -100,11 +100,12 @@
     }
     if (finger.s > .02) lens(finger.x, finger.y, 46 * finger.s, 46 * finger.s, 99, [255, 255, 255, .05, 0]);
   }
-  let prev = 0;
+  let prev = 0, slow = 0, sharp = 3; // finesse maximale, réduite si l'appareil n'arrive pas à suivre
   function frame(now) {
     raf = 0; if (!tex || gl.isContextLost()) return;
     if (stale) collect();
     // goutte de verre sous le doigt : ressort
+    if (prev && now - prev > 34) { if (++slow > 12 && sharp > 1) { sharp = sharp > 2 ? 2 : sharp > 1.5 ? 1.5 : 1; slow = 0; } } else if (slow) slow -= .5;
     let dt = Math.min((now - (prev || now - 16)) / 1000, .04); prev = now;
     const goal = finger.on ? 1 : 0;
     while (dt > 0) { const h = Math.min(dt, .004); dt -= h; finger.v += ((goal - finger.s) * 420 - finger.v * 22) * h; finger.s = Math.max(0, finger.s + finger.v * h); }
