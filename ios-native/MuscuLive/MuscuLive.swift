@@ -2,8 +2,8 @@ import WidgetKit
 import SwiftUI
 import ActivityKit
 
-private let violet = Color(red: 0.55, green: 0.36, blue: 0.96)
-private let lilac = Color(red: 0.77, green: 0.71, blue: 0.99)
+private let tint = Color.white
+private let soft = Color.white.opacity(0.85)
 
 private typealias Ctx = ActivityViewContext<MuscuActivityAttributes>
 
@@ -28,12 +28,12 @@ private struct Badge: View {
         switch phase {
         case .rest(let range):
             ProgressView(timerInterval: range, countsDown: true) { EmptyView() } currentValueLabel: {
-                Image(systemName: "hourglass").font(.system(size: icon, weight: .bold)).foregroundStyle(lilac)
+                Image(systemName: "hourglass").font(.system(size: icon, weight: .bold)).foregroundStyle(soft)
             }
-            .progressViewStyle(.circular).tint(violet)
+            .progressViewStyle(.circular).tint(.white)
         case .go: Image(systemName: "bolt.fill").font(.system(size: icon + 3, weight: .bold)).foregroundStyle(.yellow)
         case .paused: Image(systemName: "pause.fill").font(.system(size: icon + 3, weight: .bold)).foregroundStyle(.yellow)
-        case .work: Image(systemName: "dumbbell.fill").font(.system(size: icon + 2, weight: .bold)).foregroundStyle(lilac)
+        case .work: Image(systemName: "dumbbell.fill").font(.system(size: icon + 2, weight: .bold)).foregroundStyle(soft)
         }
     }
 }
@@ -73,13 +73,13 @@ private struct Details: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(s.exercise).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(s.detail).font(.system(size: 14, weight: .semibold)).foregroundStyle(lilac).lineLimit(1).layoutPriority(1)
+                Text(s.detail).font(.system(size: 14, weight: .semibold)).foregroundStyle(soft).lineLimit(1).layoutPriority(1)
             }
             if case .rest(let range) = phase(context) {
                 ProgressView(timerInterval: range, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                    .progressViewStyle(.linear).tint(violet)
+                    .progressViewStyle(.linear).tint(.white)
             } else {
-                ProgressView(value: Double(min(s.done, s.total)), total: Double(max(s.total, 1))).tint(violet)
+                ProgressView(value: Double(min(s.done, s.total)), total: Double(max(s.total, 1))).tint(.white)
             }
             HStack {
                 if !s.next.isEmpty {
@@ -109,7 +109,7 @@ struct MuscuLiveActivity: Widget {
                 Details(context: context)
             }
             .padding(16)
-            .activityBackgroundTint(Color(red: 0.06, green: 0.05, blue: 0.11).opacity(0.75))
+            .activityBackgroundTint(Color(red: 0.05, green: 0.08, blue: 0.15).opacity(0.5))
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -117,7 +117,7 @@ struct MuscuLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 10) {
                         Badge(phase: phase(context), icon: 14).frame(width: 42, height: 42)
-                        Text(title(context)).font(.system(size: 15, weight: .bold)).foregroundStyle(lilac).lineLimit(2).minimumScaleFactor(0.8)
+                        Text(title(context)).font(.system(size: 15, weight: .bold)).foregroundStyle(soft).lineLimit(2).minimumScaleFactor(0.8)
                     }
                     .padding(.leading, 4)
                 }
@@ -133,16 +133,16 @@ struct MuscuLiveActivity: Widget {
                 switch phase(context) {
                 case .rest(let range):
                     Text(timerInterval: range, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
-                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(lilac).frame(width: 46)
+                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(soft).frame(width: 46)
                 case .go: Text("GO !").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(.yellow)
                 case .paused: Text("Pause").font(.system(size: 13, weight: .bold)).foregroundStyle(.yellow)
                 case .work: Text("\(context.state.done)/\(context.state.total)").monospacedDigit()
-                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(lilac)
+                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(soft)
                 }
             } minimal: {
                 Badge(phase: phase(context), icon: 9).frame(width: 24, height: 24)
             }
-            .keylineTint(violet)
+            .keylineTint(tint)
         }
     }
 }

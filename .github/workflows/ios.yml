@@ -58,7 +58,7 @@ jobs:
             build | grep -E "error:|warning: .*deprecated|BUILD|Compiling" | tail -40
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          test -d Payload/App.app/PlugIns/MuscuLive.appex
+          test -d Payload/App.app/PlugIns/MuscuLive.appex; xcrun assetutil --info Payload/App.app/Assets.car | grep -E '"(Name|AssetType)"' | sort | uniq -c
           # Signature locale : elle ne sert qu'à déclarer le groupe partagé, que Sideloadly reprend en re-signant
           for f in Payload/App.app/Frameworks/*; do codesign --force --sign - "$f"; done
           codesign --force --sign - --entitlements ios-native/muscu.entitlements Payload/App.app/PlugIns/MuscuLive.appex
@@ -86,10 +86,13 @@ jobs:
           APP=sim/Build/Products/Debug-iphonesimulator/App.app
           mkdir -p photos; xcrun simctl install "$ID" $APP
           xcrun simctl launch --console-pty "$ID" fr.muscu.app > console.txt 2>&1 &
-          attendre() { for i in $(seq 1 60); do grep -q "$1" console.txt && return; sleep 2; done; echo "jamais vu : $1"; }
-          attendre "DEMO donnees"; sleep 4; xcrun simctl io "$ID" screenshot photos/a-accueil.png
+          attendre() { for i in $(seq 1 200); do grep -q "$1" console.txt && return; sleep 2; done; echo "jamais vu : $1"; }
+          attendre "DEMO donnees"; sleep 20; xcrun simctl io "$ID" screenshot photos/a-accueil.png
           attendre "LiveActivity sync"; sleep 5; xcrun simctl io "$ID" screenshot photos/b-seance.png
           xcrun simctl launch "$ID" com.apple.Preferences; sleep 6; xcrun simctl io "$ID" screenshot photos/c-ile.png
+          # l'icône de l'appli, rendue par Icon Composer (normale, sombre, transparente)
+          ICT=$({ find /Applications/Xcode*.app/Contents/Applications -name ictool -type f 2>/dev/null || true; } | head -1); echo "ictool : $ICT"
+          [ -z "$ICT" ] || for r in Default Dark ClearLight ClearDark; do "$ICT" ios-native/AppIcon.icon --export-image --output-file "photos/icone-$r.png" --platform iOS --rendition $r --width 512 --height 512 --scale 1 || "$ICT" ios-native/AppIcon.icon --export-preview iOS $r 512 512 1 "photos/icone-$r.png" || true; done
           cp "$(xcrun simctl get_app_container "$ID" fr.muscu.app data)"/Documents/*.png photos/ || true
           grep -E "DEMO|LiveActivity|rror" console.txt | cut -c1-300 | head -30 || true
           # photos réduites dans le journal, pour les relire sans télécharger d'archive
