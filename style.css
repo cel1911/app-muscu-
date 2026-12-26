@@ -711,6 +711,12 @@ tr.next .check { background: var(--bubble), rgba(255, 255, 255, .28); color: var
 .plan-day h3 { white-space: normal; }
 .next-lbl { color: var(--fg); font-weight: 700; }
 
+.grad-text { background: none; color: inherit; }
+.wz-foot, .welcome-foot { background: linear-gradient(180deg, transparent, var(--bg) 60%); padding-top: 34px; }
+.wz-foot .btn.primary, .welcome-foot .btn.primary { backdrop-filter: blur(16px) brightness(.7); -webkit-backdrop-filter: blur(16px) brightness(.7); }
+.wz-foot .btn.primary:disabled { opacity: 1; color: var(--fg3); background: rgba(255, 255, 255, .1); }
+.light .wz-foot .btn.primary:disabled { background: rgba(20, 30, 50, .12); text-shadow: none; }
+
 /* Bulle au toucher */
 .glass-light { background: radial-gradient(130px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .3), rgba(255, 255, 255, .08) 45%, transparent 72%); }
 .bubble { width: 84px; height: 84px; margin: -42px 0 0 -42px; background: var(--bubble); box-shadow: var(--rim), inset 0 0 0 1px rgba(255, 255, 255, .4); }

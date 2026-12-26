@@ -528,7 +528,7 @@ function viewWizard() {
   if (st === 'sex') { h += `<p class="wz-q">${nm ? `Enchanté ${nm} !<br>` : ''}Tu es…</p><p class="muted">Ça sert à estimer tes besoins en calories.</p><div class="opts two">${opt('sex', 'm', '🙋‍♂️', 'Un homme', '')}${opt('sex', 'f', '🙋‍♀️', 'Une femme', '')}</div>`; autoNext = true; }
   if (st === 'age') { h += `<p class="wz-em">🎂</p><p class="wz-q">Quel âge as-tu ?</p>${bigNum('age', 'ans', '25', 1)}`; }
   if (st === 'height') { h += `<p class="wz-em">📏</p><p class="wz-q">Tu mesures combien ?</p>${bigNum('height', 'cm', '175', 1)}`; }
-  if (st === 'weight') { h += `<p class="wz-em">⚖️</p><p class="wz-q">Et ton poids actuel ?</p><p class="muted">Tu pourras suivre son évolution dans l'onglet Progrès.</p>${bigNum('weight', U(), '70', 0.5)}`; }
+  if (st === 'weight') { h += `<p class="wz-em">⚖️</p><p class="wz-q">Et ton poids actuel ?</p><p class="muted">Tu pourras suivre son évolution dans Historique › Mon corps.</p>${bigNum('weight', U(), '70', 0.5)}`; }
   if (st === 'target') {
     h += `<p class="wz-em">🎯</p><p class="wz-q">Un poids à atteindre ?</p><p class="muted">Optionnel. Laisse vide si ce n'est pas ton objectif.</p>${bigNum('target', U(), a.weight ? String(a.weight).replace('.', ',') : '70', 0.5)}`;
     const w = num(a.weight), t = num(a.target);
