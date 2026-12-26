@@ -19,7 +19,7 @@
   --shadow: 0 10px 40px rgba(0, 0, 0, .45);
   --r: 24px;
   --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px); --kb: 0px; --foot: 0px;
   --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   color-scheme: dark;
@@ -763,3 +763,19 @@ svg [fill="currentColor"] { fill-opacity: 1; }
 .gl:not(.light) #app .seg { background: rgba(6, 10, 22, .42); }
 .gl:not(.light) #app > input, .gl:not(.light) #app > .search-box, .gl:not(.light) #app > textarea, .gl:not(.light) #app > .row > input { background: rgba(9, 14, 28, .46); }
 .gl:not(.light) #app > p, .gl:not(.light) .hello-sub { color: rgba(255, 255, 255, .92); }
+
+/* ===================== Pied de page fixe et clavier (--foot et --kb viennent de app.js) ===================== */
+.wz-foot, .restbar { transition: bottom .25s cubic-bezier(.2, .9, .2, 1); }
+.sheet { bottom: var(--kb); max-height: calc(100dvh - var(--safe-t) - 20px - var(--kb)); transition: transform .3s cubic-bezier(.2, .9, .2, 1), bottom .25s cubic-bezier(.2, .9, .2, 1); }
+.sheet::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--kb); background: inherit; }
+body.focus #app:has(> .wz-foot), body.focus #app:has(> .welcome-foot) { padding-bottom: calc(var(--foot) + var(--kb) + 12px); }
+.welcome { min-height: calc(100dvh - var(--safe-t) - var(--foot) - 26px); padding-bottom: 8px; }
+.wz-foot { bottom: var(--kb); }
+body.kb .wz-foot { padding: 12px 18px 10px; }
+body.kb .restbar, body.kb.focus .restbar { bottom: calc(var(--kb) + 8px); }
+body.kb .tabbar { visibility: hidden; }
+body.kb #app { padding-bottom: calc(var(--kb) + 120px); }
+body.kb .sheet-body { padding-bottom: 16px; }
+.welcome-foot .row { gap: 0; } .welcome-foot .row .btn { flex: 1; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+@media (max-height: 900px) { .welcome { padding-top: 8px; } .welcome .logo { width: 76px; height: 76px; margin-bottom: 16px; } .welcome .logo svg { width: 44px; height: 44px; } .welcome-title { font-size: 36px; } .feats { margin-top: 18px; } .feat { padding: 11px 14px; } }
+@media (max-height: 700px) { .welcome .logo { display: none; } .welcome-title { font-size: 28px; } .welcome .feat small { display: none; } }
