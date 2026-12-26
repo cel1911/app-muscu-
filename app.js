@@ -47,6 +47,43 @@ function nat(plugin, method, opts = {}) {
 }
 const haptic = (style = 'MEDIUM') => nat('Haptics', 'impact', { style });
 let notifAsked = false;
+
+/* ================= Clavier =================
+   La page ne change pas de taille : --kb donne la hauteur cachée par le clavier, le CSS remonte ce qui est
+   accroché en bas, et le champ en cours est amené dans la partie visible. */
+const kb = { h: 0, nat: 0, t: 0 };
+const kbField = () => { const e = document.activeElement; return e && e.matches('input:not([type=checkbox]):not([type=range]):not([type=file]), textarea') ? e : null; };
+function kbSync() {
+  const vv = window.visualViewport, top = vv ? vv.offsetTop : 0;
+  let h = vv && kbField() ? innerHeight - vv.height - top : 0;
+  h = Math.round(Math.max(h, kb.nat - top)); if (h < 80) h = 0;
+  if (h === kb.h) return;
+  const closed = !h; kb.h = h;
+  document.documentElement.style.setProperty('--kb', h + 'px'); document.body.classList.toggle('kb', !!h);
+  footSync();
+  if (closed) window.scrollTo(window.scrollX, window.scrollY); // iOS garde parfois un décalage après la fermeture
+  else kbReveal();
+}
+function kbReveal() {
+  const f = kbField(); if (!f || !kb.h) return;
+  const el = f.closest('tr, .field, .bignum') || f, r = el.getBoundingClientRect(), box = f.closest('.sheet-body');
+  if (box) { const b = box.getBoundingClientRect(); if (r.bottom > b.bottom - 12) box.scrollTop += r.bottom - b.bottom + 12; else if (r.top < b.top) box.scrollTop -= b.top - r.top + 8; return; }
+  const bar = $('.restbar'), foot = $('.wz-foot'), head = $('.wk-head');
+  const low = innerHeight - kb.h - (bar ? bar.offsetHeight + 16 : 0) - (foot ? foot.offsetHeight : 0) - 8, high = head ? head.getBoundingClientRect().bottom + 6 : 60;
+  if (r.bottom > low) window.scrollBy({ top: Math.min(r.bottom - low, Math.max(0, r.top - high)), behavior: 'smooth' });
+  else if (r.top < high) window.scrollBy({ top: r.top - high, behavior: 'smooth' });
+}
+// place exacte prise par le pied de page fixe, pour que rien ne reste caché dessous
+function footSync() { const f = $('.wz-foot, .welcome-foot'); document.documentElement.style.setProperty('--foot', (f ? f.offsetHeight : 0) + 'px'); }
+addEventListener('keyboardWillShow', ev => { clearTimeout(kb.t); kb.nat = ev.keyboardHeight || 0; kbSync(); });
+addEventListener('keyboardWillHide', () => { clearTimeout(kb.t); kb.t = setTimeout(() => { kb.nat = 0; kbSync(); }, 40); });
+if (window.visualViewport) for (const k of ['resize', 'scroll']) visualViewport.addEventListener(k, kbSync);
+addEventListener('resize', () => { kbSync(); footSync(); });
+document.addEventListener('focusin', () => setTimeout(() => { kbSync(); kbReveal(); }, 60));
+document.addEventListener('focusout', () => setTimeout(() => { if (!NATIVE) kbSync(); }, 60));
+// ces boutons ne font pas perdre la main au champ : sinon le clavier se ferme et le bouton bouge sous le doigt
+document.addEventListener('mousedown', ev => { if (ev.target.closest('.wz-foot, .stepper, .restbar')) ev.preventDefault(); });
+nat('Keyboard', 'setAccessoryBarVisible', { isVisible: true });
 function scheduleRestNotif(end) {
   if (!NATIVE) return;
   const go = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] }).then(() => nat('LocalNotifications', 'schedule', { notifications: [{ id: 1, title: 'Repos terminé 💪', body: 'C\'est reparti pour ta série suivante !', schedule: { at: new Date(end).toISOString(), allowWhileIdle: true } }] }));
@@ -521,7 +558,8 @@ function viewWizard() {
   const n = wz.onb ? wz.step : wz.step + 1, tot = wz.onb ? steps.length - 1 : steps.length;
   const section = !wz.onb ? 'Ton programme' : ['name', 'sex', 'age', 'height', 'weight', 'goal', 'target'].includes(st) ? '1 · Toi' : ['exp', 'days', 'duration', 'place', 'equip', 'dayloc', 'gym'].includes(st) ? '2 · Ton entraînement' : '3 · Les détails';
   let h = `<div class="top page"><button class="icon-btn" data-a="wzBack">${ic('left')}</button><div class="grow center"><p class="eyebrow">${section}</p><p class="small muted">${n} / ${tot}</p></div><button class="icon-btn" data-a="wzClose">${ic('x')}</button></div>`;
-  h += `<div class="wz-prog"><i style="width:${n / tot * 100}%"></i></div><div class="fade-in">`;
+  h += `<div class="wz-prog"><i style="width:${n / tot * 100}%"></i></div><div class="${wz.shown === wz.step ? '' : 'fade-in'}">`;
+  wz.shown = wz.step;
   let canNext = true, autoNext = false, nextLabel = 'Continuer';
   const nm = a.name ? esc(a.name.trim()) : '';
   if (st === 'name') { h += `<p class="wz-em">👋</p><p class="wz-q">Comment tu t'appelles ?</p><p class="muted">Pour que l'appli te parle comme à un pote.</p><input class="big-text" data-in="wz:name" value="${esc(a.name)}" placeholder="Ton prénom" autocomplete="given-name"/>`; }
@@ -531,8 +569,7 @@ function viewWizard() {
   if (st === 'weight') { h += `<p class="wz-em">⚖️</p><p class="wz-q">Et ton poids actuel ?</p><p class="muted">Tu pourras suivre son évolution dans Historique › Mon corps.</p>${bigNum('weight', U(), '70', 0.5)}`; }
   if (st === 'target') {
     h += `<p class="wz-em">🎯</p><p class="wz-q">Un poids à atteindre ?</p><p class="muted">Optionnel. Laisse vide si ce n'est pas ton objectif.</p>${bigNum('target', U(), a.weight ? String(a.weight).replace('.', ',') : '70', 0.5)}`;
-    const w = num(a.weight), t = num(a.target);
-    if (w && t) h += `<p class="center small" style="margin-top:14px;color:var(--a);font-weight:600">${t < w ? `−${fmtN(w - t, 1)} ${U()} à perdre` : t > w ? `+${fmtN(t - w, 1)} ${U()} à prendre` : 'Garder ton poids'}</p>`;
+    h += `<p class="center small" id="wzHint" style="margin-top:14px;color:var(--a);font-weight:600">${wzHint(a)}</p>`;
     nextLabel = a.target ? 'Continuer' : 'Passer';
   }
   if (st === 'goal') { h += `<p class="wz-q">Quel est ton objectif principal ?</p><div class="opts">${Object.entries(GOALS).map(([k, g]) => opt('goal', k, g.em, g.label, g.d)).join('')}</div>`; canNext = !!a.goal; autoNext = true; }
@@ -571,11 +608,15 @@ function viewWizard() {
         ['Priorités', a.prio.join(', ') || 'Aucune'], ['Douleurs', a.pains.map(p => PAINS.find(x => x.k === p).label).join(', ') || 'Aucune'], ['Cardio', { non: 'Non', peu: 'Fin de séance', dedie: 'Séance dédiée' }[a.cardio]]].filter(Boolean).map(([k, v]) => `<div class="item"><span class="muted grow">${k}</span><span class="small" style="text-align:right;max-width:62%">${esc(v)}</span></div>`).join('')}</div>
       ${S.program ? '<p class="small muted center" style="margin-top:12px">Ton programme actuel sera remplacé (ton historique est conservé).</p>' : ''}`;
   }
-  h += `</div><div style="height:100px"></div>`;
+  h += `</div>`;
   ui.wzAuto = autoNext;
   h += `<div class="wz-foot">${st === 'summary' ? `<button class="btn primary" data-a="wzGenerate">${ic('sparkle')} Générer mon programme</button>` : `<button class="btn primary" data-a="wzNext" ${canNext ? '' : 'disabled style="opacity:.4"'}>${nextLabel}</button>`}</div>`;
   return h;
 }
+const wzHint = a => { const w = num(a.weight), t = num(a.target); return !w || !t ? '' : t < w ? `−${fmtN(w - t, 1)} ${U()} à perdre` : t > w ? `+${fmtN(t - w, 1)} ${U()} à prendre` : 'Garder ton poids'; };
+// l'indication et le bouton suivent la saisie sans redessiner la page (le clavier reste ouvert)
+function wzRefresh() { const h = $('#wzHint'); if (!h) return; h.textContent = wzHint(ui.wz.a); const b = $('.wz-foot [data-a="wzNext"]'); if (b) b.textContent = ui.wz.a.target ? 'Continuer' : 'Passer'; }
+function wzFocus() { const i = $('#app .big-text, #app .bignum input'); if (i) i.focus({ preventScroll: true }); }
 function viewWelcome() {
   return `<div class="welcome fade-in">
     <div class="blob"></div>
@@ -587,7 +628,8 @@ function viewWelcome() {
       <div class="feat"><span class="ico b">${ic('pin')}</span><div><b>Ta salle de sport</b><small>Retrouve-la parmi les salles de France</small></div></div>
       <div class="feat"><span class="ico gr">${ic('stats')}</span><div><b>Tes progrès en un coup d'œil</b><small>Records, poids, séances, récupération</small></div></div>
     </div>
-    <div class="welcome-foot"><button class="btn primary" data-a="wzNext">Commencer</button>${NATIVE ? '<button class="btn ghost small muted" data-a="import">J\'ai une sauvegarde à importer</button>' : ''}<button class="btn ghost small muted" data-a="onbSkip">Plus tard</button></div></div>`;
+    </div>
+    <div class="welcome-foot"><button class="btn primary" data-a="wzNext">Commencer</button><div class="row">${NATIVE ? '<button class="btn ghost small muted" data-a="import">Importer une sauvegarde</button>' : ''}<button class="btn ghost small muted" data-a="onbSkip">Plus tard</button></div></div>`;
 }
 function viewReady() {
   const p = S.profile, tp = nextPlan(), m = macros(), g = favGym();
@@ -603,7 +645,8 @@ function viewReady() {
       ${m ? `<div class="item"><span class="ico y">${ic('food')}</span><div class="grow"><b>${fmtN(m.kcal, 0)} kcal / jour</b><p class="tiny muted">Protéines ${m.prot} g · Glucides ${m.carb} g · Lipides ${m.fat} g</p></div></div>` : ''}
     </div>
     <div class="card flat" style="margin-top:14px;text-align:left;width:100%"><p class="small"><b>Comment ça marche ?</b></p><p class="small muted" style="margin-top:6px;line-height:1.5">Quand tu vas à la salle, appuie sur <b>Commencer la séance</b> sur l'accueil. Une fois terminée, l'appli te prépare la suivante. Remplis ton poids et tes reps, valide chaque série avec ✓ : le chrono de repos se lance tout seul.</p></div>
-    <div class="welcome-foot"><button class="btn primary" data-a="readyGo">Découvrir mon appli</button></div></div>`;
+    </div>
+    <div class="welcome-foot"><button class="btn primary" data-a="readyGo">Découvrir mon appli</button></div>`;
 }
 function applyProgram(a) {
   const A = { ...a, lvl: LEVELS.find(l => l.k === a.exp).lvl };
@@ -1143,7 +1186,7 @@ function ivTick() {
 /* ================= Render ================= */
 function render() {
   document.documentElement.classList.toggle('light', S.settings.theme === 'light' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches));
-  if (NATIVE) { const light = S.settings.theme === 'light' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches); if (render._sb !== light) { render._sb = light; nat('StatusBar', 'setStyle', { style: light ? 'LIGHT' : 'DARK' }); } }
+  if (NATIVE) { const light = S.settings.theme === 'light' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches); if (render._sb !== light) { render._sb = light; nat('StatusBar', 'setStyle', { style: light ? 'LIGHT' : 'DARK' }); nat('Keyboard', 'setStyle', { style: light ? 'LIGHT' : 'DARK' }); } }
   const p = page();
   const focus = (S.active && ui.focus) || S.editing || (p && (p.type === 'wizard' || p.type === 'ready'));
   document.body.classList.toggle('focus', !!focus);
@@ -1165,6 +1208,7 @@ function render() {
   } else h = ({ home: viewHome, program: viewProgram, exercises: () => viewLibrary(true), stats: viewStats, more: viewMore })[R.tab]();
   if (S.active && !ui.focus && !S.editing) h = `<button class="card row" style="width:100%;margin-bottom:16px;background:var(--grad);color:#fff;border:0;padding:14px 18px" data-a="resume"><span class="grow" style="text-align:left;font-weight:700">${S.active.pausedAt ? '⏸ En pause' : '● Séance en cours'} · ${esc(S.active.name)}</span><span class="num display" style="font-weight:800" id="wkclock2">${fmtClock(wkElapsed(S.active))}</span><span class="banner-x" data-a="wkPause" role="button" aria-label="Pause">${pauseIc(S.active.pausedAt)}</span><span class="banner-x" data-a="wkCancel" role="button" aria-label="Annuler la séance">${ic('x')}</span></button>` + h;
   $('#app').innerHTML = h;
+  footSync();
   // la barre reste en place d'un rendu à l'autre pour que sa goutte de verre puisse glisser
   const bar = $('#tabs');
   if (!bar.querySelector('.tab')) bar.innerHTML = [['home', 'home', 'Accueil'], ['program', 'program', 'Séances'], ['exercises', 'weights', 'Exercices'], ['stats', 'history', 'Historique'], ['more', 'user', 'Profil']].map(([t, i, l]) => `<button class="tab" data-a="tab" data-t="${t}">${ic(i)}<span>${l}</span></button>`).join('');
@@ -1418,12 +1462,12 @@ const A = {
   wzNext: () => {
     const wz = ui.wz, a = wz.a, steps = wzSteps(a, wz.onb), st = steps[wz.step];
     if (st === 'place' && a.place === 'both') { [...a.days].sort().forEach((d, i) => { if (!a.dayLoc[d]) a.dayLoc[d] = i % 2 ? 'home' : 'gym'; }); }
-    if (wz.step < steps.length - 1) { wz.step++; render(); window.scrollTo(0, 0); }
+    if (wz.step < steps.length - 1) { const typing = !!kbField(); wz.step++; render(); window.scrollTo(0, 0); if (typing) wzFocus(); }
   },
   wzBack: () => { if (ui.wz.step > 0) { ui.wz.step--; render(); window.scrollTo(0, 0); } else A.wzClose(); },
   wzClose: () => { if (ui.wz && ui.wz.onb) return A.onbSkip(); ui.wz = null; back(); },
   wzGenerate: () => { const onb = ui.wz.onb; applyProgram(ui.wz.a); ui.wz = null; R.tab = onb ? 'home' : 'program'; R.stack = onb ? [{ type: 'ready' }] : []; render(); window.scrollTo(0, 0); if (!onb) toast('Programme créé ✨'); },
-  wzInc: el => { const a = ui.wz.a, k = el.dataset.k, d = +el.dataset.d; let v = num(a[k]) || num(el.dataset.ph) || 0; v = Math.max(0, Math.round((v + d) * 2) / 2); a[k] = String(v); render(); },
+  wzInc: el => { const a = ui.wz.a, k = el.dataset.k, d = +el.dataset.d; let v = num(a[k]) || num(el.dataset.ph) || 0; v = Math.max(0, Math.round((v + d) * 2) / 2); a[k] = String(v); const i = $(`[data-in="wz:${k}"]`); if (i) { i.value = a[k].replace('.', ','); wzRefresh(); } else render(); },
   onbSkip: () => { S.onboarded = true; save(); ui.wz = null; R.stack = []; R.tab = 'home'; render(); },
   readyGo: () => { R.stack = []; R.tab = 'home'; render(); window.scrollTo(0, 0); },
   gsNear: () => gsNear(),
@@ -1683,7 +1727,7 @@ document.addEventListener('input', ev => {
   else if (parts[0] === 'setting') { const v = num(el.value); if (!isNaN(v)) { S.settings[parts[1]] = v; save(); } }
   else if (parts[0] === 'profile') { if (parts[1] === 'weight') { const w = num(el.value); if (w) { S.body = S.body.filter(b => startOfDay(b.date) !== startOfDay(Date.now())); S.body.push({ id: uid(), date: Date.now(), w }); } } else S.profile[parts[1]] = el.value; save(); }
   else if (parts[0] === 'gym') { const g = gymById(parts[1]); g[parts[2]] = el.value; save(); }
-  else if (parts[0] === 'wz') { ui.wz.a[parts[1]] = el.value; }
+  else if (parts[0] === 'wz') { ui.wz.a[parts[1]] = el.value; wzRefresh(); }
   else if (k === 'histFilter') { ui.histFilter = el.value; $('#histList').innerHTML = historyList(sortedWorkouts()); }
   else if (k === 'exSearch') { ui.exSearch = el.value; $('#libList').innerHTML = libList(); }
   else if (k === 'pickQ') { picker.q = el.value; renderPicker(); }
@@ -1697,7 +1741,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter') return;
   if (ev.target.id === 'bagIn') return A.bagAdd();
   if (ev.target.id === 'gsq') { clearTimeout(gsTimer); gsSearch(ui.gs.q); ev.target.blur(); return; }
-  if (ev.target.matches('.big-text, .bignum input')) { ev.target.blur(); return A.wzNext(); }
+  if (ev.target.matches('.big-text, .bignum input')) return A.wzNext();
   if (!ev.target.matches('.sets input')) return;
   ev.preventDefault(); const all = [...document.querySelectorAll('.sets input')]; const n = all[all.indexOf(ev.target) + 1]; n ? n.focus() : ev.target.blur();
 });

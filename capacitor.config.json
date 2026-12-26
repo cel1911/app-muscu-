@@ -8,6 +8,9 @@
     "backgroundColor": "#0a0e18"
   },
   "plugins": {
+    "Keyboard": {
+      "resize": "none"
+    },
     "LocalNotifications": {
       "presentationOptions": []
     }

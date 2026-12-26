@@ -69,7 +69,7 @@
   function collect() {
     stale = false; items = [];
     for (const el of app.querySelectorAll(SEL)) {
-      if (el.closest('.wk-head') || el.matches('.ghost, .sp-btn')) continue;
+      if (el.closest('.wk-head, .wz-foot, .welcome-foot') || el.matches('.ghost, .sp-btn')) continue;
       const cs = getComputedStyle(el), g = cs.getPropertyValue('--gl').trim().split(/\s+/).map(Number);
       if (g.length < 5 || g.some(isNaN)) continue;
       items.push({ el, g, rad: parseFloat(cs.borderTopLeftRadius) || 0, pct: cs.borderTopLeftRadius.endsWith('%') });

@@ -79,6 +79,7 @@ jobs:
           rm -rf ios && npx cap add ios >/dev/null && DEMO=1 ruby ios-native/setup.rb
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" -c "Add :CFBundleURLTypes:0 dict" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string fr.muscu.app" ios/App/App/Info.plist
           ID=$(xcrun simctl list devices available | grep -E "iPhone 1[6-9] Pro \(|iPhone 1[6-9] Pro Max" | head -1 | grep -oE "[0-9A-F-]{36}")
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           (xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b) >/dev/null &
           set -o pipefail
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "id=$ID" -derivedDataPath sim CODE_SIGN_IDENTITY=- build | grep -E "error:|BUILD" | tail -30
@@ -87,6 +88,7 @@ jobs:
           mkdir -p photos; xcrun simctl install "$ID" $APP
           xcrun simctl launch --console-pty "$ID" fr.muscu.app > console.txt 2>&1 &
           attendre() { for i in $(seq 1 200); do grep -q "$1" console.txt && return; sleep 2; done; echo "jamais vu : $1"; }
+          for e in bienvenue nom poids ferme; do attendre "DEMO etape $e"; sleep 1; xcrun simctl io "$ID" screenshot photos/0-$e.png; done
           attendre "DEMO donnees"; sleep 20; xcrun simctl io "$ID" screenshot photos/a-accueil.png
           attendre "LiveActivity sync"; sleep 5; xcrun simctl io "$ID" screenshot photos/b-seance.png
           xcrun simctl launch "$ID" com.apple.Preferences; sleep 6; xcrun simctl io "$ID" screenshot photos/c-ile.png
