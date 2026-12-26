@@ -62,13 +62,63 @@ const PAINS = [
   { k: 'epaules', label: 'Épaules' }, { k: 'genoux', label: 'Genoux' }, { k: 'dos', label: 'Bas du dos' }, { k: 'poignets', label: 'Poignets' },
 ];
 const AVOID = {
-  epaules: ['Développé militaire', 'Dips', 'Développé décliné', 'Barre au front', 'Pike push-up', 'Développé couché'],
-  genoux: ['Squat', 'Front squat', 'Hack squat', 'Leg extension', 'Fentes', 'Squat bulgare', 'Burpees', 'Squat poids du corps', 'Jumping jacks'],
+  epaules: ['Développé militaire', 'Dips', 'Dips triceps', 'Muscle-up', 'Tractions prise large', 'Développé décliné', 'Barre au front', 'Pike push-up', 'Développé couché'],
+  genoux: ['Pistol squat', 'Squat sauté', 'Fentes sautées', 'Fentes marchées', 'Montées sur banc', 'Squat', 'Front squat', 'Hack squat', 'Leg extension', 'Fentes', 'Squat bulgare', 'Burpees', 'Squat poids du corps', 'Jumping jacks'],
   dos: ['Soulevé de terre', 'Rowing barre', 'Good morning', 'Squat', 'Front squat', 'Rowing T-bar', 'Soulevé de terre roumain', 'Superman', 'Relevés de jambes suspendu'],
-  poignets: ['Pompes', 'Pompes larges', 'Pompes diamant', 'Pompes pieds surélevés', 'Barre au front', 'Curl barre EZ', 'Pike push-up', 'Dips banc'],
+  poignets: ['Pompes explosives', 'Pompes à une main', 'Pompes inclinées', 'Extensions triceps au sol', 'Pompes', 'Pompes larges', 'Pompes diamant', 'Pompes pieds surélevés', 'Barre au front', 'Curl barre EZ', 'Pike push-up', 'Dips banc'],
 };
 const PRIO = { Pectoraux: ['chestI', 'chestFly'], Dos: ['hPull', 'vPull'], 'Épaules': ['lat', 'rear'], Bras: ['bi', 'tri'], Jambes: ['quadIso', 'ham'], Fessiers: ['glute'], Abdos: ['core'] };
 const DAY_SHORT = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+/* ===== Street : version poids du corps d'une séance (parc avec barres) =====
+   Par mouvement : [exercice, niveau minimum], du plus au moins souhaitable. */
+const STREET = {
+  chestH: [['Dips', 1], ['Pompes', 0], ['Pompes larges', 0], ['Pompes explosives', 1]],
+  chestI: [['Pompes pieds surélevés', 1], ['Pompes inclinées', 0], ['Pompes larges', 0]],
+  chestFly: [['Pompes larges', 0], ['Pompes explosives', 1], ['Pompes inclinées', 0]],
+  vPull: [['Tractions', 1], ['Tractions neutres', 1], ['Rowing inversé (table)', 0], ['Tractions scapulaires', 0]],
+  hPull: [['Rowing inversé (table)', 0], ['Tractions prise large', 1], ['Tractions neutres', 1], ['Superman', 0]],
+  vPush: [['Pike push-up', 1], ['Pompes pieds surélevés', 1], ['Pompes larges', 0], ['Pompes inclinées', 0]],
+  lat: [['Pike push-up', 1], ['Y-raises au sol', 0]],
+  rear: [['Tractions scapulaires', 0], ['Y-raises au sol', 0], ['Superman', 0]],
+  bi: [['Tractions supination', 1], ['Tractions neutres', 1], ['Rowing inversé (table)', 0], ['Tractions scapulaires', 0]],
+  tri: [['Pompes diamant', 0], ['Dips triceps', 1], ['Dips banc', 0], ['Extensions triceps au sol', 0]],
+  squat: [['Pistol squat', 2], ['Squat sauté', 1], ['Squat poids du corps', 0], ['Montées sur banc', 0]],
+  quadIso: [['Fentes marchées', 0], ['Montées sur banc', 0], ['Fentes sautées', 1], ['Chaise (wall sit)', 0]],
+  hinge: [['Soulevé de terre roumain unijambe', 0], ['Pont fessier unijambe', 0], ['Pont fessier', 0]],
+  ham: [['Nordic curl', 1], ['Leg curl glissé', 0], ['Pont fessier', 0]],
+  glute: [['Pont fessier unijambe', 0], ['Pont fessier', 0]],
+  calf: [['Mollets debout poids du corps', 0]],
+  core: [['Toes to bar', 2], ['Relevés de genoux suspendu', 0], ['Gainage', 0], ['Relevés de jambes au sol', 0], ['Gainage latéral', 0], ['Dead bug', 0], ['Crunch', 0]],
+  cond: [['Burpees', 0], ['Mountain climbers', 0], ['Jumping jacks', 0]],
+};
+// Mouvements où l'on fait naturellement moins de reps
+const HARD = /^(Tractions(?! scap)|Dips$|Dips triceps|Muscle-up|Pistol|Nordic|Toes|Pike|Pompes à une main)/;
+const MUSCLE_PATTERN = { Pectoraux: 'chestH', Dos: 'hPull', 'Épaules': 'vPush', Biceps: 'bi', Triceps: 'tri', Quadriceps: 'quadIso', Ischios: 'ham', Fessiers: 'glute', Mollets: 'calf', Abdos: 'core', 'Avant-bras': 'bi' };
+function buildStreet(items, { goal, lvl, pains }, getEx, lookup) {
+  const avoid = new Set((pains || []).flatMap(p => AVOID[p] || []));
+  const isStreet = x => x.equip === 'Poids du corps' && x.kind !== 'w' && !(lvl === 0 && HARD.test(x.name));
+  const repsFor = (n, reps) => n.kind !== 'r' || !HARD.test(n.name) ? reps : { force: '3-6', endurance: '8-15' }[goal] || (lvl === 2 ? '6-12' : '5-10');
+  const used = new Set(items.map(i => getEx(i.exId)).filter(isStreet).map(x => x.name)); // déjà au poids du corps : gardés tels quels
+  const out = items.map(it => {
+    const x = getEx(it.exId);
+    if (isStreet(x)) return { ...it };
+    if (x.muscle === 'Cardio') { const c = ['Course', 'Corde à sauter'].map(lookup).find(c => c && !used.has(c.name)); if (!c) return null; used.add(c.name); return { ...it, exId: c.id }; }
+    const pat = Object.keys(PATTERNS).find(k => PATTERNS[k].c.some(([n]) => n === x.name)) || MUSCLE_PATTERN[x.muscle];
+    const hit = (STREET[pat] || []).find(([n, min]) => lvl >= min && !avoid.has(n) && !used.has(n) && lookup(n));
+    if (!hit) return null;
+    used.add(hit[0]);
+    const n = lookup(hit[0]), sc = scheme(goal, lvl, 1, n.kind);
+    return { exId: n.id, sets: +it.sets || sc.sets, reps: repsFor(n, sc.reps), rest: Math.min(+it.rest || sc.rest, 120) };
+  }).filter(Boolean);
+  // trop d'exercices écartés (douleurs) : compléter avec du gainage
+  for (const [n, min] of STREET.core) {
+    if (!items.length || out.length >= 3) break;
+    const x = lookup(n); if (!x || lvl < min || avoid.has(n) || used.has(n)) continue;
+    used.add(n); const sc = scheme(goal, lvl, 1, x.kind); out.push({ exId: x.id, sets: sc.sets, reps: repsFor(x, sc.reps), rest: sc.rest });
+  }
+  return out;
+}
 
 function scheme(goal, lvl, iso, kind) {
   if (kind === 't') {

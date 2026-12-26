@@ -19,11 +19,11 @@ function liveState() {
 }
 /* Widgets de l'écran d'accueil : lus par ios-native/MuscuWidgetViews.swift (struct Snapshot) */
 function widgetState() {
-  const n = nextPlan(), r = n && n.r, est = r ? r.est || routineEst(r) : 0, day = dayKey(Date.now()), last = {};
+  const n = nextPlan(), r = n && n.r, its = r ? ritems(r) : [], est = r ? (isStreet() ? routineEst(r, its) : r.est || routineEst(r)) : 0, day = dayKey(Date.now()), last = {};
   for (const w of S.workouts) for (const e of w.entries) if (workSets(e).length) { const m = ex(e.exId).muscle; last[m] = Math.max(last[m] || 0, w.end || w.start); }
   return {
     ...(S.active ? { active: S.active.name } : {}),
-    ...(r ? { next: { name: r.name, count: r.items.length, time: est >= 60 ? `~${Math.floor(est / 60)}h${String(est % 60).padStart(2, '0')}` : `~${est} min`, exercises: r.items.slice(0, 3).map(i => ex(i.exId).name) } } : {}),
+    ...(r ? { next: { name: modeName(r), count: its.length, time: est >= 60 ? `~${Math.floor(est / 60)}h${String(est % 60).padStart(2, '0')}` : `~${est} min`, exercises: its.slice(0, 3).map(i => ex(i.exId).name) } } : {}),
     ...(n && n.after ? { after: n.after.name } : {}),
     goal: Math.max(1, Math.round(S.settings.weekGoal) || 1),
     workouts: S.workouts.map(w => w.start).filter(t => t > Date.now() - 370 * DAY),

@@ -2,7 +2,7 @@
 /* ================= Store ================= */
 const KEY = 'muscu.v1';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8, island: true };
+const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8, island: true, mode: 'salle' };
 const WIDGET_IDS = ['today', 'stats3', 'week', 'music', 'recent', 'records', 'recovery', 'water', 'gym', 'weight', 'calories', 'volume', 'streak', 'quote'];
 
 function freshState() {
@@ -99,8 +99,11 @@ const fmtSec = s => isNaN(s) ? '–' : s >= 60 ? (s % 60 ? fmtClock(s) : (s / 60
 const fmtTarget = (t, kind) => { if (!t) return ''; if (kind !== 't') return t + ' reps'; const p = String(t).split('-').map(Number); return p.every(x => x >= 60 && x % 60 === 0) ? p.map(x => x / 60).join('-') + ' min' : t + ' s'; };
 const doneSets = e => e.sets.filter(s => s.done);
 const workSets = e => e.sets.filter(s => s.done && s.t !== 'W');
-const setVol = s => (num(s.w) || 0) * (num(s.r) || 0);
-const woVolume = w => w.entries.reduce((a, e) => ex(e.exId).kind === 't' ? a : a + workSets(e).reduce((b, s) => b + setVol(s), 0), 0);
+// Volume : au poids du corps, on compte la part du corps réellement soulevée (+ lest)
+const bwShare = x => x.kind !== 'r' ? 0 : /^(Tractions(?! scap)|Dips$|Dips triceps|Muscle-up)/.test(x.name) ? 1 : /^(Pompes|Pike|Rowing inv)/.test(x.name) ? 0.65 : ['Quadriceps', 'Ischios', 'Fessiers'].includes(x.muscle) ? 0.6 : 0;
+const bwLoad = (w, x) => { const k = bwShare(x); return k ? k * (w.bw || lastWeight() || 0) : 0; };
+const setVol = (s, load = 0) => ((num(s.w) || 0) + load) * (num(s.r) || 0);
+const woVolume = w => w.entries.reduce((a, e) => { const x = ex(e.exId); if (x.kind === 't') return a; const load = bwLoad(w, x); return a + workSets(e).reduce((b, s) => b + setVol(s, load), 0); }, 0);
 const woSets = w => w.entries.reduce((a, e) => a + workSets(e).length, 0);
 const sortedWorkouts = () => [...S.workouts].sort((a, b) => b.start - a.start);
 const plural = (n, w, p) => `${n} ${n > 1 ? (p || w + 's') : w}`;
@@ -165,8 +168,8 @@ function exHistory(exId, excludeId) {
       if (e.exId !== exId) continue;
       const sets = workSets(e);
       if (!sets.length) continue;
-      let best1 = 0, maxW = 0, vol = 0, maxR = 0;
-      for (const s of sets) { const W = num(s.w) || 0, R = num(s.r) || 0; best1 = Math.max(best1, e1rm(W, R)); maxW = Math.max(maxW, W); maxR = Math.max(maxR, R); vol += W * R; }
+      let best1 = 0, maxW = 0, vol = 0, maxR = 0; const load = bwLoad(w, ex(exId));
+      for (const s of sets) { const W = num(s.w) || 0, R = num(s.r) || 0; best1 = Math.max(best1, e1rm(W, R)); maxW = Math.max(maxW, W); maxR = Math.max(maxR, R); vol += (W + load) * R; }
       out.push({ wid: w.id, date: w.start, sets: e.sets.filter(s => s.done), best1, maxW, vol, maxR });
     }
   }
@@ -368,10 +371,11 @@ const WIDGETS = {
     const chip = (t, i = 'weights') => `<span class="hero-chip">${ic(i)} ${t}</span>`;
     if (!S.program) return `<div class="hero-v">${art}<div class="hero-in">${chip('Programme sur mesure', 'sparkle')}<h2>Crée ton programme</h2><p class="meta">Quelques questions et on prépare ta semaine.</p><div class="hero-actions"><button class="btn primary" data-a="redoOnb">${ic('sparkle')} C'est parti</button></div></div></div>`;
     if (!tp.r) return `<div class="hero-v">${art}<div class="hero-in">${chip('Ta rotation')}<h2>Aucune séance</h2><p class="meta">Ajoute des séances à ta rotation.</p><div class="hero-actions"><button class="btn primary" data-a="tab" data-t="program">${ic('plus')} Composer</button></div></div></div>`;
-    const r = tp.r, est = r.est || routineEst(r);
+    const r = tp.r, its = ritems(r), est = isStreet() ? routineEst(r, its) : r.est || routineEst(r);
     return `<div class="hero-v">${art}<div class="hero-in">${chip(tp.doneToday ? 'La prochaine fois' : 'Ta prochaine séance')}<h2>${esc(r.name)}</h2>
-      <p class="meta">${plural(r.items.length, 'exercice')} • ~${est >= 60 ? Math.floor(est / 60) + 'h' + String(est % 60).padStart(2, '0') : est + ' min'}${r.loc === 'home' ? ' • 🏠 Maison' : ''}</p>
+      <p class="meta">${plural(its.length, 'exercice')} • ~${est >= 60 ? Math.floor(est / 60) + 'h' + String(est % 60).padStart(2, '0') : est + ' min'}</p>
       ${tp.after ? `<p class="hero-after">Ensuite : ${esc(tp.after.name)}</p>` : ''}
+      ${modeSeg(isStreet(), 'setMode', r.loc === 'home')}
       <div class="hero-actions"><button class="btn primary" data-a="startRoutine" data-id="${r.id}">${ic('play')} Commencer la séance</button><button class="icon-btn round-arrow" data-a="editRoutine" data-id="${r.id}" aria-label="Voir la séance">${ic('arrow')}</button></div></div></div>`;
   } },
   stats3: { label: 'Statistiques', render() {
@@ -403,7 +407,7 @@ const WIDGETS = {
   recent: { label: 'Dernières séances', render() {
     const list = sortedWorkouts().slice(0, 3);
     const trend = w => {
-      const same = sortedWorkouts().filter(x => x.start <= w.start && (w.routineId ? x.routineId === w.routineId : x.name === w.name)).slice(0, 6).reverse();
+      const same = sortedWorkouts().filter(x => x.start <= w.start && x.mode === w.mode && (w.routineId ? x.routineId === w.routineId : x.name === w.name)).slice(0, 6).reverse();
       if (same.length < 2) return '';
       const vols = same.map(woVolume), a = vols[vols.length - 2], b = vols[vols.length - 1];
       const pct = a ? (b - a) / a * 100 : 0;
@@ -760,7 +764,7 @@ function viewWorkout(w, mode) {
     <button class="btn sm primary" data-a="${isActive ? 'wkFinish' : 'editSave'}">${isActive ? 'Terminer' : 'Enregistrer'}</button></div>`;
   if (isActive && w.pausedAt) h += `<div class="pause-card"><div class="pause-ic">${pauseIc(false)}</div><div class="grow"><b>Séance en pause</b><p class="tiny muted">Le chrono est arrêté depuis ${fmtClock((Date.now() - w.pausedAt) / 1000)}</p></div><button class="btn sm primary" data-a="wkPause">${pauseIc(true)} Reprendre</button></div>`;
   h += `<div style="margin-top:16px"><input class="wk-name" data-in="wkName" value="${esc(w.name)}" placeholder="Nom de la séance"/>`;
-  h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:4px"><button class="tag ${w.gymId === 'home' ? 'home' : 'gym'}" data-a="pickLoc">${locLabel(w) || '📍 Choisir le lieu'} ▾</button><span class="tag" id="wkstats">${wkStatsLine(w)}</span></div>`;
+  h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:4px"><button class="tag ${w.gymId === 'home' ? 'home' : 'gym'}" data-a="pickLoc">${locLabel(w) || '📍 Choisir le lieu'} ▾</button>${isActive && S.routines.some(r => r.id === w.routineId) ? `<button class="tag" data-a="wkMode">${w.mode === 'street' ? '🤸 Street' : '🏋️ Avec poids'} ⇄</button>` : ''}<span class="tag" id="wkstats">${wkStatsLine(w)}</span></div>`;
   if (!isActive) h += `<div class="grid2" style="margin-top:12px"><label class="field"><span>Début</span><input type="datetime-local" data-in="wkStart" value="${toLocalInput(w.start)}"/></label><label class="field"><span>Durée (min)</span><input inputmode="numeric" data-in="wkDur" value="${Math.round(((w.end || w.start) - w.start) / 60000)}"/></label></div>`;
   h += `</div>`;
   if (isActive && !S.tips.wk) h += `<div class="card flat tipcard"><p><b>👋 Comment ça marche</b></p><ol><li>Écris le <b>poids</b> et le nombre de <b>reps</b> (les chiffres grisés sont pré-remplis : touche directement ✓ s'ils te vont).</li><li>Touche <b>✓</b> quand la série est finie : le chrono de repos démarre.</li><li>Le <b>💡</b> te dit quoi viser pour progresser. Touche <b>Terminer</b> à la fin.</li></ol><button class="btn sm primary" data-a="tipOk" data-k="wk">Compris</button></div>`;
@@ -816,15 +820,28 @@ function entryBlock(w, e) {
   return h;
 }
 
-function routineEst(r) { return Math.round((r.items.reduce((a, it) => a + workSeconds({ sets: +it.sets || 3, reps: it.reps, rest: it.rest === '' || it.rest == null ? S.settings.rest : +it.rest }, ex(it.exId).kind), 0) + 300) / 60); }
+/* Salle (avec poids) ou street (poids du corps) : même rotation, exercices différents */
+const isStreet = () => S.settings.mode === 'street';
+function streetItems(r) {
+  if (r.street) return r.street; // version modifiée à la main
+  const a = (S.program && S.program.answers) || {}, l = LEVELS.find(x => x.k === a.exp);
+  return buildStreet(r.items, { goal: a.goal || 'muscle', lvl: l ? l.lvl : 1, pains: a.pains }, ex, exByName);
+}
+const ritems = (r, street = isStreet()) => street ? streetItems(r) : r.items;
+const modeName = (r, street = isStreet()) => r.name + (street ? ' · Street' : '');
+function editItems(r) { if (!ui.rstreet) return r.items; if (!r.street) r.street = streetItems(r); return r.street; }
+function modeSeg(street, act, home) { return `<div class="seg mode-seg">${[[0, home ? '🏠 Maison' : '🏋️ Salle'], [1, '🤸 Street']].map(([k, l]) => `<button class="${!!k === !!street ? 'on' : ''}" data-a="${act}" data-k="${k}">${l}</button>`).join('')}</div>`; }
+function routineEst(r, items = r.items) { return Math.round((items.reduce((a, it) => a + workSeconds({ sets: +it.sets || 3, reps: it.reps, rest: it.rest === '' || it.rest == null ? S.settings.rest : +it.rest }, ex(it.exId).kind), 0) + 300) / 60); }
 function viewRoutine(r) {
-  const prog = r.programId && S.program && S.program.id === r.programId;
-  let h = topbar('Routine', { backBtn: true, sub: prog ? 'Programme' : 'Ma routine', right: `<button class="btn sm primary" data-a="startRoutine" data-id="${r.id}">${ic('play')} Go</button>` });
+  const prog = r.programId && S.program && S.program.id === r.programId, items = ritems(r, ui.rstreet);
+  let h = topbar('Routine', { backBtn: true, sub: prog ? 'Programme' : 'Ma routine', right: `<button class="btn sm primary" data-a="startRoutine" data-id="${r.id}" data-street="${ui.rstreet ? 1 : 0}">${ic('play')} Go</button>` });
   h += `<input data-in="rName" value="${esc(r.name)}" placeholder="Nom de la routine" style="font-size:22px;font-weight:800;font-family:var(--round)"/>`;
-  h += `<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><span class="tag">~${routineEst(r)} min</span><button class="tag ${r.loc === 'home' ? 'home' : 'gym'}" data-a="routineLoc">${r.loc === 'home' ? '🏠 Maison' : '🏋️ Salle'} ▾</button>${r.sub ? `<span class="tag">${esc(r.sub)}</span>` : ''}</div>`;
+  h += `<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><span class="tag">~${routineEst(r, items)} min</span>${ui.rstreet ? '' : `<button class="tag ${r.loc === 'home' ? 'home' : 'gym'}" data-a="routineLoc">${r.loc === 'home' ? '🏠 Maison' : '🏋️ Salle'} ▾</button>`}${r.sub ? `<span class="tag">${esc(r.sub)}</span>` : ''}</div>`;
+  h += modeSeg(ui.rstreet, 'setRMode', r.loc === 'home');
   h += `<h2>Exercices</h2>`;
-  if (!r.items.length) h += `<div class="card flat empty small">Aucun exercice pour l'instant.</div>`;
-  h += r.items.map((it, i) => { const x = ex(it.exId); return `<div class="card flat" style="margin-bottom:10px;padding:14px">
+  if (ui.rstreet) h += `<p class="small muted" style="margin:-6px 0 12px">${r.street ? 'Ta version street personnalisée. <button class="link small" data-a="streetReset">Revenir à l\'automatique</button>' : 'Version au poids du corps, adaptée à ton niveau. Tu peux la modifier.'}</p>`;
+  if (!items.length) h += `<div class="card flat empty small">Aucun exercice pour l'instant.</div>`;
+  h += items.map((it, i) => { const x = ex(it.exId); return `<div class="card flat" style="margin-bottom:10px;padding:14px">
     <div class="row">${exThumb(x, 48)}<button class="grow" style="text-align:left;min-width:0" data-a="openEx" data-id="${x.id}"><h3 class="ell" style="font-size:16px">${esc(x.name)}</h3><p class="tiny muted">${esc(x.muscle)} · ${esc(x.equip)}</p></button>
       <button class="icon-btn" style="width:34px;height:34px" data-a="riMenu" data-i="${i}">${ic('dots')}</button></div>
     <div class="grid3" style="margin-top:10px">
@@ -1284,20 +1301,20 @@ const entry = id => curW().entries.find(e => e.id === id);
 function newEntry(exId, n = 3, target = '', restS) {
   return { id: uid(), exId, target, rest: restS ?? null, note: '', sets: Array.from({ length: Math.max(1, n) }, () => ({ w: '', r: '', done: false, t: '' })) };
 }
-function startWorkout(name, entries, routine) {
+const placeFor = (r, street) => street ? 'out' : r && r.loc === 'home' ? 'home' : favGym() ? favGym().id : null;
+function startWorkout(name, entries, routine, street = false) {
   closeSheet(true);
   if (S.active) { toast('Une séance est déjà en cours'); ui.focus = true; render(); return; }
   unlockAudio();
-  const loc = routine && routine.loc === 'home' ? 'home' : (favGym() ? favGym().id : null);
-  S.active = { id: uid(), name, routineId: routine ? routine.id : null, start: Date.now(), entries, note: '', gymId: loc };
+  S.active = { id: uid(), name, routineId: routine ? routine.id : null, start: Date.now(), entries, note: '', mode: street ? 'street' : 'salle', bw: lastWeight() || null, gymId: placeFor(routine, street) };
   save(); ui.focus = true; R.stack = []; render(); updateWake(); window.scrollTo(0, 0);
   autoDetectGym();
 }
 function autoDetectGym() {
   const withPos = S.gyms.filter(g => g.lat);
-  if (!S.settings.autoGym || !withPos.length || !navigator.geolocation || (S.active && S.active.gymId === 'home')) return;
+  if (!S.settings.autoGym || !withPos.length || !navigator.geolocation || (S.active && ['home', 'out'].includes(S.active.gymId))) return;
   navigator.geolocation.getCurrentPosition(pos => {
-    if (!S.active) return;
+    if (!S.active || ['home', 'out'].includes(S.active.gymId)) return;
     const me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     const best = withPos.map(g => ({ g, d: dist(me, g) })).sort((a, b) => a.d - b.d)[0];
     if (best && best.d < 400 && S.active.gymId !== best.g.id) { S.active.gymId = best.g.id; save(); render(); toast('📍 ' + best.g.name); }
@@ -1335,7 +1352,7 @@ function finishWorkout() {
     <button class="btn primary" style="margin-top:10px" data-a="closeSheet">Fermer</button>`);
 }
 function entriesFromWorkout(w) { return w.entries.map(e => newEntry(e.exId, e.sets.filter(s => s.t !== 'W').length || 1, e.target, e.rest)); }
-function entriesFromRoutine(r) { return r.items.map(i => newEntry(i.exId, +i.sets || 3, i.reps, i.rest === '' || i.rest == null ? null : +i.rest)); }
+function entriesFromRoutine(r, street) { return ritems(r, street).map(i => newEntry(i.exId, +i.sets || 3, i.reps, i.rest === '' || i.rest == null ? null : +i.rest)); }
 function addWarmup(e) {
   const first = e.sets.find(s => s.t !== 'W');
   const base = first ? (num(first.w) || num(first.phw)) : NaN;
@@ -1365,27 +1382,38 @@ const A = {
     const tp = nextPlan();
     const prog = [...new Set(rotation().map(x => x.r))];
     const mine = S.routines.filter(r => !r.programId && !prog.includes(r));
-    const row = r => `<button class="item" data-a="startRoutine" data-id="${r.id}"><div class="grow"><p class="ell" style="font-weight:600">${esc(r.name)}</p><p class="tiny dim">${plural(r.items.length, 'exercice')}${r.loc ? ' · ' + (r.loc === 'home' ? 'Maison' : 'Salle') : ''}</p></div><span class="ico g" style="width:32px;height:32px">${ic('play')}</span></button>`;
-    openSheet('Démarrer', `${tp && tp.r ? `<div class="hero" style="padding:18px"><p class="eyebrow">Prochaine de ta rotation</p><h2 style="font-size:22px">${esc(tp.r.name)}</h2><button class="btn" data-a="startRoutine" data-id="${tp.r.id}">${ic('play')} Démarrer</button></div>` : ''}
+    const row = r => `<button class="item" data-a="startRoutine" data-id="${r.id}"><div class="grow"><p class="ell" style="font-weight:600">${esc(r.name)}</p><p class="tiny dim">${plural(ritems(r).length, 'exercice')} · ${isStreet() ? 'Street' : r.loc === 'home' ? 'Maison' : 'Salle'}</p></div><span class="ico g" style="width:32px;height:32px">${ic('play')}</span></button>`;
+    openSheet('Démarrer', `${modeSeg(isStreet(), 'setMode')}${tp && tp.r ? `<div class="hero" style="padding:18px"><p class="eyebrow">Prochaine de ta rotation</p><h2 style="font-size:22px">${esc(tp.r.name)}</h2><button class="btn" data-a="startRoutine" data-id="${tp.r.id}">${ic('play')} Démarrer</button></div>` : ''}
       <button class="btn" style="margin-top:12px" data-a="startEmpty">${ic('plus')} Séance libre</button>
       ${prog.length ? `<h2>Ta rotation</h2><div class="list">${prog.map(row).join('')}</div>` : ''}
       ${mine.length ? `<h2>Mes routines</h2><div class="list">${mine.map(row).join('')}</div>` : ''}`);
   },
-  startEmpty: () => startWorkout(`Séance du ${fmtDate(Date.now(), { weekday: 'long' })}`, []),
-  startRoutine: el => { const r = S.routines.find(x => x.id === el.dataset.id); startWorkout(r.name, entriesFromRoutine(r), r); },
-  newRoutine: () => { const r = { id: uid(), name: 'Nouvelle routine', items: [], loc: 'gym' }; S.routines.push(r); save(); go({ type: 'routine', id: r.id }); },
-  editRoutine: el => go({ type: 'routine', id: el.dataset.id }),
+  startEmpty: () => startWorkout(`Séance du ${fmtDate(Date.now(), { weekday: 'long' })}${isStreet() ? ' · Street' : ''}`, [], null, isStreet()),
+  startRoutine: el => { const r = S.routines.find(x => x.id === el.dataset.id), st = el.dataset.street ? el.dataset.street === '1' : isStreet(); startWorkout(modeName(r, st), entriesFromRoutine(r, st), r, st); },
+  setMode: el => { S.settings.mode = el.dataset.k === '1' ? 'street' : 'salle'; haptic('LIGHT'); save(); render(); if ($('.sheet.show .mode-seg')) A.fab(); },
+  setRMode: el => { ui.rstreet = el.dataset.k === '1'; render(); },
+  streetReset: () => { delete S.routines.find(x => x.id === page().id).street; save(); render(); toast('Version automatique rétablie'); },
+  // en séance : changer tant qu'aucune série n'est validée
+  wkMode: () => {
+    const w = S.active, r = S.routines.find(x => x.id === w.routineId); if (!r) return;
+    if (w.entries.some(e => e.sets.some(s => s.done))) return toast('Séance déjà entamée : remplace un exercice avec le menu ⋯');
+    const st = w.mode !== 'street';
+    Object.assign(w, { mode: st ? 'street' : 'salle', name: modeName(r, st), entries: entriesFromRoutine(r, st), gymId: placeFor(r, st) });
+    S.settings.mode = w.mode; save(); render(); toast(st ? 'Au poids du corps 🤸' : 'Avec poids 🏋️');
+  },
+  newRoutine: () => { ui.rstreet = false; const r = { id: uid(), name: 'Nouvelle routine', items: [], loc: 'gym' }; S.routines.push(r); save(); go({ type: 'routine', id: r.id }); },
+  editRoutine: el => { ui.rstreet = isStreet(); go({ type: 'routine', id: el.dataset.id }); },
   dupRoutine: el => { const r = S.routines.find(x => x.id === el.dataset.id); const n = JSON.parse(JSON.stringify(r)); n.id = uid(); n.name += ' (copie)'; delete n.programId; S.routines.push(n); save(); R.stack.pop(); go({ type: 'routine', id: n.id }); },
   delRoutine: el => confirmSheet('Supprimer la routine ?', 'Ton historique est conservé.', 'Supprimer', () => { if (S.program) editRotation(l => { for (let i = l.length - 1; i >= 0; i--) if (l[i].routineId === el.dataset.id) l.splice(i, 1); }); S.routines = S.routines.filter(r => r.id !== el.dataset.id); save(); back(); }),
   routineLoc: () => { const r = S.routines.find(x => x.id === page().id); r.loc = r.loc === 'home' ? 'gym' : 'home'; save(); render(); },
-  riAdd: () => { const r = S.routines.find(x => x.id === page().id); openPicker('multi', ids => { ids.forEach(id => r.items.push({ exId: id, sets: 3, reps: ex(id).kind === 't' ? '30-45' : '8-12', rest: '' })); r.est = routineEst(r); save(); render(); }); },
+  riAdd: () => { const r = S.routines.find(x => x.id === page().id); openPicker('multi', ids => { const l = editItems(r); ids.forEach(id => l.push({ exId: id, sets: 3, reps: ex(id).kind === 't' ? '30-45' : '8-12', rest: '' })); r.est = routineEst(r); save(); render(); }); },
   riMenu: el => {
     const r = S.routines.find(x => x.id === page().id), i = +el.dataset.i;
-    const mv = d => () => { const j = i + d; if (j < 0 || j >= r.items.length) return; [r.items[i], r.items[j]] = [r.items[j], r.items[i]]; save(); render(); };
-    menu(ex(r.items[i].exId).name, [
-      { label: 'Remplacer l\'exercice', fn: () => openPicker('single', id => { r.items[i].exId = id; save(); render(); }) },
+    const mv = d => () => { const l = editItems(r), j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; save(); render(); };
+    menu(ex(ritems(r, ui.rstreet)[i].exId).name, [
+      { label: 'Remplacer l\'exercice', fn: () => openPicker('single', id => { editItems(r)[i].exId = id; save(); render(); }) },
       { label: 'Monter', fn: mv(-1) }, { label: 'Descendre', fn: mv(1) },
-      { label: 'Retirer', danger: true, fn: () => { r.items.splice(i, 1); r.est = routineEst(r); save(); render(); } },
+      { label: 'Retirer', danger: true, fn: () => { editItems(r).splice(i, 1); r.est = routineEst(r); save(); render(); } },
     ]);
   },
 
@@ -1536,7 +1564,7 @@ const A = {
       { label: 'Supprimer la séance', danger: true, fn: () => confirmSheet('Supprimer cette séance ?', 'Action irréversible.', 'Supprimer', () => { S.workouts = S.workouts.filter(x => x.id !== w.id); rewindRotation(w); save(); back(); }) },
     ]);
   },
-  repeatWorkout: el => { const w = S.workouts.find(x => x.id === el.dataset.id); startWorkout(w.name, entriesFromWorkout(w), S.routines.find(r => r.id === w.routineId)); },
+  repeatWorkout: el => { const w = S.workouts.find(x => x.id === el.dataset.id); startWorkout(w.name, entriesFromWorkout(w), S.routines.find(r => r.id === w.routineId), w.mode === 'street'); },
   shareWorkout: async el => {
     const w = S.workouts.find(x => x.id === el.dataset.id);
     const txt = `💪 ${w.name} — ${fmtDate(w.start, { weekday: 'long', day: 'numeric', month: 'long' })}\n⏱ ${fmtDur((w.end || w.start) - w.start)} · ${plural(woSets(w), 'série')} · ${fmtN(woVolume(w), 0)} ${U()}\n\n` +
@@ -1562,7 +1590,7 @@ const A = {
     const id = el.dataset.id, used = S.workouts.some(w => w.entries.some(e => e.exId === id));
     closeSheet(true);
     confirmSheet('Supprimer l\'exercice ?', used ? 'Il apparaît dans ton historique : les séances passées le garderont sous « Exercice supprimé ».' : 'Il sera retiré de tes routines.', 'Supprimer', () => {
-      S.exercises = S.exercises.filter(e => e.id !== id); S.routines.forEach(r => r.items = r.items.filter(i => i.exId !== id)); save(); R.stack.pop(); render();
+      S.exercises = S.exercises.filter(e => e.id !== id); S.routines.forEach(r => { r.items = r.items.filter(i => i.exId !== id); if (r.street) r.street = r.street.filter(i => i.exId !== id); }); save(); R.stack.pop(); render();
     });
   },
   exFilter: el => { ui.exFilter = el.dataset.k; render(); },
@@ -1662,7 +1690,7 @@ document.addEventListener('input', ev => {
   else if (k === 'wkStart') { const w = curW(), dur = (w.end || w.start) - w.start, t = new Date(el.value).getTime(); if (!isNaN(t)) { w.start = t; w.end = t + dur; save(); } }
   else if (k === 'wkDur') { const w = curW(), m = parseInt(el.value); if (!isNaN(m)) { w.end = w.start + m * 60000; save(); } }
   else if (k === 'rName') { S.routines.find(x => x.id === page().id).name = el.value; save(); }
-  else if (parts[0] === 'ri') { const r = S.routines.find(x => x.id === page().id); const it = r.items[+parts[1]]; it[parts[2]] = parts[2] === 'reps' ? el.value : (el.value === '' ? '' : parseInt(el.value) || 0); r.est = routineEst(r); save(); }
+  else if (parts[0] === 'ri') { const r = S.routines.find(x => x.id === page().id); const it = editItems(r)[+parts[1]]; it[parts[2]] = parts[2] === 'reps' ? el.value : (el.value === '' ? '' : parseInt(el.value) || 0); r.est = routineEst(r); save(); }
   else if (k === 'setting:spotifyId') { S.settings.spotifyId = el.value.trim(); save(); }
   else if (parts[0] === 'setting') { const v = num(el.value); if (!isNaN(v)) { S.settings[parts[1]] = v; save(); } }
   else if (parts[0] === 'profile') { if (parts[1] === 'weight') { const w = num(el.value); if (w) { S.body = S.body.filter(b => startOfDay(b.date) !== startOfDay(Date.now())); S.body.push({ id: uid(), date: Date.now(), w }); } } else S.profile[parts[1]] = el.value; save(); }
