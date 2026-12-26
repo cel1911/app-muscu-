@@ -1142,7 +1142,7 @@ function ivTick() {
 
 /* ================= Render ================= */
 function render() {
-  document.documentElement.className = S.settings.theme === 'light' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : '';
+  document.documentElement.classList.toggle('light', S.settings.theme === 'light' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches));
   if (NATIVE) { const light = S.settings.theme === 'light' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches); if (render._sb !== light) { render._sb = light; nat('StatusBar', 'setStyle', { style: light ? 'LIGHT' : 'DARK' }); } }
   const p = page();
   const focus = (S.active && ui.focus) || S.editing || (p && (p.type === 'wizard' || p.type === 'ready'));

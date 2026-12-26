@@ -58,7 +58,7 @@ jobs:
             build | grep -E "error:|warning: .*deprecated|BUILD|Compiling" | tail -40
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          test -d Payload/App.app/PlugIns/MuscuLive.appex
+          test -d Payload/App.app/PlugIns/MuscuLive.appex; xcrun assetutil --info Payload/App.app/Assets.car | grep -E '"(Name|AssetType)"' | sort | uniq -c
           # Signature locale : elle ne sert qu'à déclarer le groupe partagé, que Sideloadly reprend en re-signant
           for f in Payload/App.app/Frameworks/*; do codesign --force --sign - "$f"; done
           codesign --force --sign - --entitlements ios-native/muscu.entitlements Payload/App.app/PlugIns/MuscuLive.appex
@@ -90,6 +90,8 @@ jobs:
           attendre "DEMO donnees"; sleep 4; xcrun simctl io "$ID" screenshot photos/a-accueil.png
           attendre "LiveActivity sync"; sleep 5; xcrun simctl io "$ID" screenshot photos/b-seance.png
           xcrun simctl launch "$ID" com.apple.Preferences; sleep 6; xcrun simctl io "$ID" screenshot photos/c-ile.png
+          # écran d'accueil : l'icône de l'appli
+          xcrun simctl terminate "$ID" com.apple.Preferences || true; sleep 4; xcrun simctl io "$ID" screenshot photos/d-icone.png
           cp "$(xcrun simctl get_app_container "$ID" fr.muscu.app data)"/Documents/*.png photos/ || true
           grep -E "DEMO|LiveActivity|rror" console.txt | cut -c1-300 | head -30 || true
           # photos réduites dans le journal, pour les relire sans télécharger d'archive

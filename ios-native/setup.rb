@@ -25,6 +25,13 @@ views = group.new_reference('MuscuWidgetViews.swift')
 target.add_file_references(shared + [group.new_reference('LiveActivityPlugin.swift')])
 target.build_configurations.each { |c| c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/muscu.entitlements' }
 
+# Icône en couches (Icon Composer) : iOS 26 et suivants la rendent en Liquid Glass, y compris en mode transparent
+FileUtils.cp_r(File.join(__dir__, 'AppIcon.icon'), File.join(app, 'App'))
+icon = group.new_reference('AppIcon.icon')
+icon.last_known_file_type = 'folder.iconcomposer.icon'
+target.add_resources([icon])
+FileUtils.cp(File.join(root, 'icons/icon-1024.png'), File.join(app, 'App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'))
+
 ext = project.new_target(:app_extension, 'MuscuLive', :ios, '17.0')
 live = project.main_group.new_group('MuscuLive', 'MuscuLive')
 knight = live.new_reference('cavalier.jpg')

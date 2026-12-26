@@ -48,7 +48,7 @@ Pas de jours fixes : la prochaine séance dépend de la dernière terminée. La 
 - `glass.js` : goutte de verre de la barre d'onglets, reflets et étirement qui suivent le doigt.
 
 ## Style
-Verre transparent : l'image reste derrière tous les écrans, les surfaces et les bulles sont définies à la fin de `style.css` (variables `--card-bg`, `--bubble`, `--rim`).
+Verre transparent façon iOS. `lens.js` dessine l'image de fond et chaque surface de verre en WebGL (déformation au bord, liseré) ; la teinte et le flou de chaque élément se règlent en CSS avec `--gl`. Sans WebGL 2, un verre CSS plus simple prend le relais. L'icône iOS en couches est dans `ios-native/AppIcon.icon`.
 
 ## Salle ou street
 Au lancement, on choisit Salle (avec poids) ou Street (poids du corps). La rotation est la même ; `buildStreet()` dans `gen.js` remplace les exercices selon le niveau et les douleurs, et chaque routine peut avoir sa version street personnalisée.

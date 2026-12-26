@@ -579,8 +579,8 @@ body.focus .tabbar { display: none; }
   --card-bg: radial-gradient(130% 90% at 12% 0%, rgba(255, 255, 255, .17), transparent 58%), rgba(14, 20, 36, .36);
   --panel: rgba(22, 28, 44, .78);
   --r: 28px;
-  --rim: inset 0 1px 1px rgba(255, 255, 255, .6), inset 0 -1px 1px rgba(255, 255, 255, .22), inset 9px 0 16px -14px rgba(130, 225, 255, .85), inset -9px 0 16px -14px rgba(255, 170, 225, .75);
-  --bubble: radial-gradient(38% 26% at 34% 18%, rgba(255, 255, 255, .85), transparent), radial-gradient(70% 34% at 62% 98%, rgba(255, 255, 255, .34), transparent), radial-gradient(circle, rgba(255, 255, 255, .06) 45%, rgba(255, 255, 255, .24) 100%);
+  --rim: inset 0 1px 1px rgba(255, 255, 255, .6), inset 0 -1px 1px rgba(255, 255, 255, .22);
+  --bubble: linear-gradient(140deg, rgba(255, 255, 255, .24), rgba(255, 255, 255, .05) 38%, rgba(255, 255, 255, .04) 62%, rgba(255, 255, 255, .16));
 }
 :root.light {
   --bg: #eef2f8; --s1: #fff; --s2: rgba(255, 255, 255, .5); --s3: rgba(20, 30, 50, .1);
@@ -656,7 +656,7 @@ input, select, textarea, .search-box { background: rgba(255, 255, 255, .11); bor
 .mode-seg button { padding: 8px 6px; line-height: 1.2; }
 .mode-seg small { display: block; font-size: 12px; font-weight: 500; color: var(--fg2); margin-top: 1px; }
 .lens { background: radial-gradient(60% 40% at 32% 6%, rgba(255, 255, 255, calc(.4 + .25 * var(--big))), transparent), radial-gradient(70% 34% at 60% 100%, rgba(255, 255, 255, .2), transparent), rgba(255, 255, 255, calc(.14 - .08 * var(--big))); border-radius: 31px;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, calc(.5 + .3 * var(--big))), inset 0 -1px 1px rgba(255, 255, 255, calc(.2 + .2 * var(--big))), inset 5px 0 9px -6px rgba(120, 220, 255, .9), inset -5px 0 9px -6px rgba(255, 150, 220, .9), 0 8px 22px rgba(0, 0, 0, calc(.12 + .25 * var(--big))); }
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, calc(.5 + .3 * var(--big))), inset 0 -1px 1px rgba(255, 255, 255, calc(.2 + .2 * var(--big))), 0 8px 22px rgba(0, 0, 0, calc(.12 + .25 * var(--big))); }
 .light .lens { box-shadow: inset 0 0 0 1px rgba(20, 30, 50, .1), 0 4px 14px rgba(20, 30, 50, .14); background: rgba(255, 255, 255, .75); }
 .tab, .tabbar.held .tab.on:not(.hover) { color: var(--fg2); }
 .tab.on, .tab.hover { color: var(--fg); }
@@ -722,3 +722,44 @@ tr.next .check { background: var(--bubble), rgba(255, 255, 255, .28); color: var
 .bubble { width: 84px; height: 84px; margin: -42px 0 0 -42px; background: var(--bubble); box-shadow: var(--rim), inset 0 0 0 1px rgba(255, 255, 255, .4); }
 @media (prefers-reduced-motion: reduce) { .hero-art span, tr.next .check { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { :root { --card-bg: rgba(18, 24, 38, .94); } :root.light { --card-bg: rgba(255, 255, 255, .95); } .tabbar, .restbar { background: var(--s1); } }
+
+/* ===================== Verre clair façon iOS =====================
+   lens.js dessine le verre (déformation au bord, liseré) ; ici : formes, teintes et dessins blancs.
+   --gl : rouge vert bleu teinte flou */
+:root { --sq: 29%; }
+.icon-btn, .icon-btn.sq, .ico, .check, .logo, .avatar, .music-cover, .np-cover, .rv-check, .plan-day .d, .stepper { border-radius: var(--sq); }
+.np-ctrl .np-play { border-radius: 50%; }
+.ico { width: 44px; height: 44px; }
+.ico svg { width: 24px; height: 24px; }
+.ico svg, .hero-art svg, .logo svg, .music-cover svg, .st-ic svg { stroke-width: 2.3; fill: currentColor; fill-opacity: .3; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .3)); }
+.icon-btn svg, .check svg { stroke-width: 2.4; }
+.tab.on svg { fill-opacity: .35; }
+.hero-art span { animation: none; }
+.hero-art span:nth-child(1) { width: 104px; height: 104px; border-radius: var(--sq); right: 8px; top: 10px; }
+.hero-art span:nth-child(2) { left: 0; top: 92px; width: 38px; height: 38px; } .hero-art span:nth-child(3) { left: 14px; top: 58px; width: 20px; height: 20px; }
+.hero-art svg { width: 62px; height: 62px; }
+
+#glass { position: fixed; left: 0; top: 0; width: 100%; z-index: -1; pointer-events: none; }
+.gl body::before { display: none; }
+:is(.card, .w, .st, .stat, .tool, .list, .hero-v, .hero, .opt, .feat) { --gl: 8 13 27 .46 2.3; }
+:is(.icon-btn, .ico, .check, .music-cover, .avatar, .logo, .rv-check, .stepper, .numpick button, .plan-day .d, .hero-art span) { --gl: 255 255 255 .08 .8; }
+.btn { --gl: 255 255 255 .1 1.8; } .btn.primary { --gl: 255 255 255 .27 3; }
+.seg button.on, .plan-day.today .d, .opt.on, .numpick button.on, tr.next .check { --gl: 255 255 255 .26 2.4; }
+.dv.done i, .rv-check, tr.done .check { --gl: 60 210 120 .5 0; }
+.light :is(.card, .w, .st, .stat, .tool, .list, .hero-v, .hero, .opt, .feat) { --gl: 255 255 255 .5 1.8; }
+.light :is(.btn, .icon-btn, .ico, .check, .music-cover, .avatar, .logo, .stepper, .numpick button, .plan-day .d, .hero-art span) { --gl: 255 255 255 .32 0; }
+.light .btn.primary { --gl: 20 26 40 .78 1; }
+.light :is(.seg button.on, .plan-day.today .d, .opt.on, .numpick button.on, tr.next .check) { --gl: 255 255 255 .8 0; }
+.light :is(.dv.done i, .rv-check, tr.done .check) { --gl: 23 163 91 .8 0; }
+.gl #app :is(.card, .w, .st, .stat, .tool, .list, .hero-v, .hero, .opt, .feat, .btn:not(.sp-btn), .icon-btn, .ico, .check, .music-cover, .avatar, .logo, .rv-check, .stepper, .numpick button, .plan-day .d, .hero-art span, .seg button.on, .dv.done i):not(.wk-head *) {
+  background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gl #app .wk-pause-ic { box-shadow: none; }
+@keyframes nudge { 50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, .2); } }
+.tabbar { backdrop-filter: blur(7px) saturate(1.4); -webkit-backdrop-filter: blur(7px) saturate(1.4); }
+.gl:not(.light) .hello, .gl:not(.light) .hello-sub, .gl:not(.light) .top h1, .gl:not(.light) .top .eyebrow, .gl:not(.light) #app > :is(h2, p, .sec-head), .gl:not(.light) .wk-name { text-shadow: 0 1px 3px rgba(0, 0, 0, .65), 0 0 18px rgba(0, 0, 0, .6); }
+.gl:not(.light) :is(.card, .w, .st, .stat, .tool, .list, .hero-v, .hero, .opt, .feat, .btn) { text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+svg [fill="currentColor"] { fill-opacity: 1; }
+.gl:not(.light) #app :is(.tag, .chip:not(.on), .hero-chip) { background: rgba(9, 14, 28, .42); box-shadow: none; border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .9); }
+.gl:not(.light) #app .seg { background: rgba(6, 10, 22, .42); }
+.gl:not(.light) #app > input, .gl:not(.light) #app > .search-box, .gl:not(.light) #app > textarea, .gl:not(.light) #app > .row > input { background: rgba(9, 14, 28, .46); }
+.gl:not(.light) #app > p, .gl:not(.light) .hello-sub { color: rgba(255, 255, 255, .92); }
