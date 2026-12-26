@@ -751,7 +751,7 @@ tr.next .check { background: var(--bubble), rgba(255, 255, 255, .28); color: var
 .light .btn.primary { --gl: 20 26 40 .78 1; }
 .light :is(.seg button.on, .plan-day.today .d, .opt.on, .numpick button.on, tr.next .check) { --gl: 255 255 255 .8 0; }
 .light :is(.dv.done i, .rv-check, tr.done .check) { --gl: 23 163 91 .8 0; }
-.gl #app :is(.card, .w, .st, .stat, .tool, .list, .hero-v, .hero, .opt, .feat, .btn:not(.sp-btn), .icon-btn, .ico, .check, .music-cover, .avatar, .logo, .rv-check, .stepper, .numpick button, .plan-day .d, .hero-art span, .seg button.on, .dv.done i):not(.wk-head *) {
+.gl #app :is(.card, .w, .st, .stat, .tool, .list, .hero-v, .hero, .opt, .feat, .btn:not(.sp-btn), .icon-btn, .ico, .check, .music-cover, .avatar, .logo, .rv-check, .stepper, .numpick button, .plan-day .d, .hero-art span, .seg button.on, .dv.done i):not(.wk-head *, .wz-foot *, .welcome-foot *) {
   background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .gl #app .wk-pause-ic { box-shadow: none; }
 @keyframes nudge { 50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, .2); } }
