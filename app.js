@@ -1377,6 +1377,23 @@ function autoDetectGym() {
     if (best && best.d < 400 && S.active.gymId !== best.g.id) { S.active.gymId = best.g.id; save(); render(); toast('📍 ' + best.g.name); }
   }, () => {}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
 }
+// Fin de séance : le total soulevé en grand, comparé à la dernière séance du même type
+const HEAVY = [[70, 'une machine à laver', 'machines à laver'], [500, 'un cheval', 'chevaux'], [1200, 'une petite voiture', 'petites voitures'], [2500, 'un rhinocéros', 'rhinocéros'], [5000, 'un éléphant', 'éléphants'], [12000, 'un bus', 'bus']];
+function liftedCard(w) {
+  const v = Math.round(woVolume(w)); if (!v) return '';
+  const kg = U() === 'kg' ? v : v * 0.4536, big = HEAVY.filter(x => kg >= x[0]).pop(), n = big && Math.floor(kg / big[0]);
+  const last = sortedWorkouts().find(x => x.id !== w.id && x.start < w.start && x.mode === w.mode && (w.routineId ? x.routineId === w.routineId : x.name === w.name));
+  const diff = last && woVolume(last) ? v - Math.round(woVolume(last)) : null;
+  return `<div class="card center lifted"><p class="eyebrow">Total soulevé</p><p class="lifted-n"><b data-n="${v}">${fmtN(v, 0)}</b> ${U()}</p>
+    ${big ? `<p class="small muted">Au moins le poids ${n > 1 ? 'de ' + n + ' ' + big[2] : 'd\'' + big[1]} !</p>` : ''}
+    ${diff == null ? '' : `<p class="small lifted-d ${diff > 0 ? 'up' : ''}">${diff > 0 ? `+${fmtN(diff, 0)} ${U()} par rapport à la dernière fois 🚀` : diff < 0 ? `${fmtN(-diff, 0)} ${U()} de moins que la dernière fois` : 'Pareil que la dernière fois'}</p>`}</div>`;
+}
+function countUp(el) {
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = +el.dataset.n, t0 = performance.now();
+  const step = t => { if (!el.isConnected) return; const k = Math.min(1, Math.max(0, (t - t0) / 1100)); el.textContent = fmtN(Math.round(to * (1 - (1 - k) ** 3)), 0); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 function finishWorkout() {
   const w = S.active;
   if (!w.entries.some(e => e.sets.some(s => s.done))) return confirmSheet('Séance vide', 'Aucune série validée. Supprimer la séance ?', 'Supprimer', () => { S.active = null; ui.focus = false; stopRest(); save(); render(); updateWake(); });
@@ -1404,13 +1421,14 @@ function finishWorkout() {
   const ups = rankUps(rk);
   R.tab = 'stats'; ui.statsTab = 'hist'; R.stack = [{ type: 'workout', id: w.id }]; render();
   const wk = S.workouts.filter(x => x.start >= startOfWeek(Date.now())).length, goal = Math.max(1, S.settings.weekGoal);
-  openSheet('Séance terminée 🎉', `<div class="center" style="margin:6px 0 16px;display:flex;flex-direction:column;align-items:center">${ring(Math.min(1, wk / goal), 120, 12, `<b style="font-size:28px">${wk}</b><span class="dim">/${goal}</span>`)}<p class="small muted" style="margin-top:8px">séances cette semaine</p></div>
-    <div class="grid3"><div class="stat"><b>${fmtDur(w.end - w.start)}</b><span>Durée</span></div><div class="stat"><b>${woSets(w)}</b><span>Séries</span></div><div class="stat"><b>${fmtN(woVolume(w), 0)}</b><span>${U()}</span></div></div>
+  openSheet('Séance terminée 🎉', `${liftedCard(w)}<div class="center" style="margin:6px 0 16px;display:flex;flex-direction:column;align-items:center">${ring(Math.min(1, wk / goal), 120, 12, `<b style="font-size:28px">${wk}</b><span class="dim">/${goal}</span>`)}<p class="small muted" style="margin-top:8px">séances cette semaine</p></div>
+    <div class="grid3"><div class="stat"><b>${fmtDur(w.end - w.start)}</b><span>Durée</span></div><div class="stat"><b>${woSets(w)}</b><span>Séries</span></div><div class="stat"><b>${w.entries.reduce((a, e) => a + (ex(e.exId).kind === 't' ? 0 : workSets(e).reduce((b, s) => b + (num(s.r) || 0), 0)), 0)}</b><span>Reps</span></div></div>
     ${ups.map(rankUpCard).join('')}
     ${prs ? `<div class="hero center" style="margin-top:12px;padding:16px"><b class="display" style="font-size:22px">🏆 ${plural(prs, 'record')} battu${prs > 1 ? 's' : ''} !</b></div>` : ''}
     ${w.rot && nextPlan().r ? `<div class="card flat row" style="margin-top:12px"><span class="ico g">${ic('arrow')}</span><div class="grow"><p class="tiny muted">La prochaine fois</p><b>${esc(nextPlan().r.name)}</b></div></div>` : ''}
     ${w.routineId ? '' : `<button class="btn" style="margin-top:14px" data-a="saveAsRoutine" data-id="${w.id}">Enregistrer comme routine</button>`}
     <button class="btn primary" style="margin-top:10px" data-a="closeSheet">Fermer</button>`);
+  countUp(document.querySelector('.lifted-n b'));
 }
 function entriesFromWorkout(w) { return w.entries.map(e => newEntry(e.exId, e.sets.filter(s => s.t !== 'W').length || 1, e.target, e.rest)); }
 function entriesFromRoutine(r, street) { return ritems(r, street).map(i => newEntry(i.exId, +i.sets || 3, i.reps, i.rest === '' || i.rest == null ? null : +i.rest)); }
