@@ -127,7 +127,7 @@ function musicCardHTML(compact) {
   return `<div class="np"><span class="np-cover">${cover}</span><div class="grow" style="min-width:0"><div class="row between"><b class="ell" style="font-size:17px">${esc(np.title)}</b><span style="color:inherit;flex:none">${ic('music')}</span></div><p class="small muted ell">${esc(np.artist)}</p>
     <div class="np-bar"><i style="width:${pct}%"></i></div><div class="row between tiny muted np-times"><span class="np-cur">${mmss(curProg())}</span><span>${mmss(np.dur)}</span></div></div></div>${ctr}`;
 }
-const musicButtons = () => `<div class="stack" style="margin-top:14px"><button class="btn sp-btn" data-a="spStart">${SP_LOGO} Connecter Spotify</button>${NATIVE ? `<button class="btn am-btn" data-a="amStart">${ic('music')} Connecter Apple Music</button>` : ''}</div>`;
+const musicButtons = () => `<div class="stack" style="margin-top:14px"><button class="btn sp-btn" data-a="spStart">${SP_LOGO} Connecter Spotify</button>${NATIVE ? `<button class="btn sp-btn am-btn" data-a="amStart">${ic('music')} Connecter Apple Music</button>` : ''}</div>`;
 function renderMusicSlots() { document.querySelectorAll('[data-music]').forEach(el => { el.innerHTML = musicCardHTML(el.dataset.music === 'mini'); }); }
 function tickMusic() {
   if (!np || np.none) return;

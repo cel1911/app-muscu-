@@ -25,6 +25,7 @@ public class RestSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate
     func keepAwake(_ on: Bool) {
         guard on != awake else { return }
         awake = on
+        NSLog("MUSIQUE eveil=%d", on ? 1 : 0)
         if on { if silence == nil && bell == nil { hush() } } else if timers.isEmpty && bell == nil { finish() }
     }
     private func hush() {

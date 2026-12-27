@@ -819,4 +819,4 @@ body.kb .sheet-body { padding-bottom: 16px; }
 .pos { width: 24px; text-align: center; color: var(--fg2); }
 .potes-code { font: 800 36px var(--round); letter-spacing: .08em; }
 .pote-ex { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; } .pote-ex b { font-size: 15px; } .pote-ex p { margin-top: 3px; }
-.am-btn { background: linear-gradient(135deg, #fb5c74, #fa233b); color: #fff; } .am-btn svg { width: 22px; height: 22px; }
+.btn.sp-btn.am-btn, .light .btn.sp-btn.am-btn { margin-top: 10px; box-shadow: 0 8px 22px rgba(250, 35, 59, .3); background: linear-gradient(135deg, #fb5c74, #fa233b); color: #fff; } .am-btn svg { width: 22px; height: 22px; }
