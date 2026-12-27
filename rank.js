@@ -15,7 +15,7 @@ const RANK_EX = {
 };
 const RANK_MAX = 18; // 6 rangs × 3 divisions, puis Légende
 const rankBar = (w, r) => e1rm(num(w) || 0, Math.min(num(r) || 0, 12)); // au-delà de 12 reps, l'estimation n'a plus de sens
-/* Valeur demandée pour chaque échelon (0 = Bronze III … 17 = Maître I, 18 = Légende) ; les reps sont des nombres entiers */
+/* Valeur demandée pour chaque échelon (0 = Bronze I … 17 = Maître III, 18 = Légende) ; les reps sont des nombres entiers */
 function rankStep(k, i, sex) {
   const e = RANK_EX[k], q = sex === 'f' ? e.f : 1; if (i <= 0) return 0;
   const at = n => n ? e.t[n - 1] * q : 0, n = Math.floor(i / 3), lo = at(n), v = i >= RANK_MAX ? at(6) : lo + (at(n + 1) - lo) * (i % 3) / 3;
@@ -27,7 +27,7 @@ function rankFrom(k, v, sex) {
   let j = i + 1; while (hi != null && j < RANK_MAX && rankStep(k, j + 1, sex) === hi) j++; // peu de reps : un record peut faire sauter un niveau
   return { k, v, i, tier: Math.min(6, Math.floor(i / 3)), name: rankName(i), next: hi, nextName: hi == null ? '' : rankName(j), pct: hi == null ? 1 : Math.max(0, Math.min(1, (v - lo) / (hi - lo))) };
 }
-const rankName = i => i >= RANK_MAX ? 'Légende' : TIERS[Math.floor(i / 3)] + ' ' + ['III', 'II', 'I'][i % 3];
+const rankName = i => i >= RANK_MAX ? 'Légende' : TIERS[Math.floor(i / 3)] + ' ' + ['I', 'II', 'III'][i % 3];
 /* Meilleure performance : les séances enregistrées et les tests saisis à la main */
 function rankBest(k) {
   const e = RANK_EX[k], ids = new Set(e.ex.map(n => (exByName(n) || {}).id)), bwNow = lastWeight(); let best = null;
@@ -49,10 +49,9 @@ function rankGoal(r) {
   if (RANK_EX[r.k].bar) return bw ? `${fmtN(Math.ceil(r.next * bw * 2 - 1e-9) / 2, 1)} ${U()} × 1 pour ${r.nextName}` : `Prochain : ${r.nextName}`;
   const n = r.next - r.v; return `Encore ${plural(n, 'rep')} pour ${r.nextName}`;
 }
-// Blasons : img/rangs/0.webp (non classé) à 7.webp (Légende) ; les points donnent le niveau III, II ou I
+// Blasons : img/rangs/0.webp à 17.webp (Bronze I … Maître III), 18.webp (Légende), x.webp (non classé)
 function rankBadge(i, size = 64) {
-  const none = i == null || i < 0, n = none ? 0 : Math.min(6, Math.floor(i / 3)) + 1, pips = none || i >= RANK_MAX || size < 50 ? 0 : i % 3 + 1;
-  return `<span class="rank-badge" style="width:${size}px"><img src="img/rangs/${n}.webp" width="${size}" height="${size}" alt="">${pips ? `<span class="pips">${'<i></i>'.repeat(pips)}</span>` : ''}</span>`;
+  return `<span class="rank-badge" style="width:${size}px"><img src="img/rangs/${i == null || i < 0 ? 'x' : Math.min(i, RANK_MAX)}.webp" width="${size}" height="${size}" alt=""></span>`;
 }
 const rankLine = r => `<div class="track" style="margin:10px 0 7px"><div class="fill" style="width:${Math.round(r.pct * 100)}%"></div></div><p class="tiny muted">${rankGoal(r)}</p>`;
 function rankWidget() {
@@ -72,8 +71,8 @@ function viewRanks() {
   h += `<h2>L'exercice qui te note</h2><div class="list">${Object.entries(RANK_EX).map(([q, e]) => { const x = rankOf(q); return `<button class="item" data-a="rankPick" data-k="${q}">${rankBadge(x ? x.i : null, 46)}<div class="grow"><p style="font-weight:600">${e.label}</p><p class="tiny muted">${x ? `${x.name} · ${x.best.txt}` : e.d}</p></div><span class="cb ${q === k ? 'on' : ''}">${q === k ? ic('check') : ''}</span></button>`; }).join('')}</div>`;
   if (k) {
     const e = RANK_EX[k], bw = lastWeight(), sex = S.profile.sex;
-    h += `<h2>Les rangs</h2><div class="list">${TIERS.map((n, i) => { const v = rankStep(k, i * 3, sex); return `<div class="item ${r && r.tier === i ? 'rank-on' : ''}">${rankBadge(i * 3 + (i < 6 ? 2 : 0), 46)}<b class="grow">${n}</b><span class="small muted">${!i ? 'Départ' : e.bar ? (bw ? `${fmtN(Math.ceil(v * bw * 2 - 1e-9) / 2, 1)} ${U()} × 1` : `${fmtN(v, 2)} × ton poids`) : plural(v, 'rep')}</span></div>`; }).join('')}</div>
-      <p class="tiny dim" style="margin:10px 4px">Chaque rang a trois niveaux : III, II puis I. Repères indicatifs${e.bar ? ', selon ton poids' : ''}${sex ? (e.bar ? ' et ton sexe' : ', selon ton sexe') : ''}. À la barre, une série de plusieurs reps est convertie en charge maximale sur 1 rep.</p>`;
+    h += `<h2>Les rangs</h2><div class="list">${TIERS.map((n, i) => { const v = rankStep(k, i * 3, sex); return `<div class="item ${r && r.tier === i ? 'rank-on' : ''}"><span class="rank-trio">${(i < 6 ? [0, 1, 2] : [0]).map(l => rankBadge(i * 3 + l, 40)).join('')}</span><b class="grow">${n}</b><span class="small muted">${!i ? 'Départ' : e.bar ? (bw ? `${fmtN(Math.ceil(v * bw * 2 - 1e-9) / 2, 1)} ${U()} × 1` : `${fmtN(v, 2)} × ton poids`) : plural(v, 'rep')}</span></div>`; }).join('')}</div>
+      <p class="tiny dim" style="margin:10px 4px">Chaque rang a trois niveaux : I, II puis III, avec un blason plus complet à chaque fois. Repères indicatifs${e.bar ? ', selon ton poids' : ''}${sex ? (e.bar ? ' et ton sexe' : ', selon ton sexe') : ''}. À la barre, une série de plusieurs reps est convertie en charge maximale sur 1 rep.</p>`;
   }
   return h;
 }

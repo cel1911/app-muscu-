@@ -793,8 +793,6 @@ body.kb .sheet-body { padding-bottom: 16px; }
 /* Rangs */
 .rank-badge { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .rank-badge img { display: block; filter: drop-shadow(0 5px 10px rgba(0, 0, 0, .4)); }
-.pips { display: flex; gap: 4px; } .pips i { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
-.rank-hero .rank-badge { gap: 8px; } .rank-hero .pips i { width: 7px; height: 7px; }
 .rank-w { flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; text-align: left; }
 .rank-w h3 { margin-top: 3px; } .rank-w .grow { min-width: 0; }
 .rank-hero { display: flex; flex-direction: column; align-items: center; } .rank-hero > * { max-width: 100%; }
@@ -806,3 +804,4 @@ body.kb .sheet-body { padding-bottom: 16px; }
 #app .rank-hero .rank-badge img { animation: pop .5s cubic-bezier(.2, 1.4, .4, 1); }
 .rank-up { margin-top: 12px; gap: 14px; text-align: left; }
 @keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.rank-trio { display: flex; gap: 4px; flex: none; min-width: 128px; justify-content: center; }
