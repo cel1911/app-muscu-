@@ -1,6 +1,6 @@
 {
-  "version": 21,
+  "version": 22,
   "natif": 1,
   "min": 1,
-  "nouveautes": "Récupère tes séances d'une autre appli (Profil, Données), total de kilos soulevés en grand à la fin de chaque séance, deux haltères comptés automatiquement."
+  "nouveautes": "Classement entre potes : crée un groupe, envoie le code, et compare vos rangs, vos dernières séances et vos kilos soulevés."
 }

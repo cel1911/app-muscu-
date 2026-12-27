@@ -58,6 +58,9 @@ Les données sont aussi copiées dans le trousseau de l'iPhone, conservé même 
 ## Venir d'une autre appli
 `import.js` lit un export CSV avec une ligne par série (Hevy, Strong ou autre, d'après le nom des colonnes) et ajoute les séances sans doublon. Chemin : Données › Venir d'une autre appli.
 
+## Classement entre potes
+`potes.js` + base Supabase gratuite (projet « muscu », historique des migrations dans Supabase). Un groupe = un code de 8 caractères ; chaque téléphone a une clé secrète. Les tables sont dans le schéma `prive`, accessibles seulement par les fonctions `muscu_*`, qui vérifient la clé. `potesData` liste tout ce qui est envoyé.
+
 ## Rangs
 `rank.js` classe un exercice au choix, de Bronze à Légende, avec la meilleure série (séances ou test saisi à la main). Repères dans `RANK_EX`, faits pour l'appli. Blasons (`img/rangs`) créés avec un générateur d'images.
 
