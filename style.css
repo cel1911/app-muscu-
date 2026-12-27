@@ -805,3 +805,6 @@ body.kb .sheet-body { padding-bottom: 16px; }
 .rank-up { margin-top: 12px; gap: 14px; text-align: left; }
 @keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 .rank-trio { display: flex; gap: 4px; flex: none; min-width: 128px; justify-content: center; }
+.lifted { margin: 6px 0 18px; padding: 20px 16px; }
+.lifted-n { font-size: 26px; font-weight: 700; line-height: 1.1; margin: 6px 0; } .lifted-n b { font-family: var(--round); font-size: 56px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.lifted-d { margin-top: 6px; font-weight: 600; } .lifted-d.up { color: var(--green); }
