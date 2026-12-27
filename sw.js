@@ -1,6 +1,6 @@
 // Cache hors-ligne. VERSION suit version.json, à augmenter à chaque publication.
 const VERSION = 'muscu-v19';
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'gen.js', 'img/ex-img.js', 'app.js', 'music.js', 'glass.js', 'lens.js', 'maj.js', 'img/bg-top.jpg', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'gen.js', 'img/ex-img.js', 'rank.js', 'app.js', 'music.js', 'glass.js', 'lens.js', 'maj.js', 'img/bg-top.jpg', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // Réseau d'abord (pour recevoir les mises à jour), cache en secours hors-ligne

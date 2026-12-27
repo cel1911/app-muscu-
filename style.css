@@ -789,3 +789,15 @@ body.kb .sheet-body { padding-bottom: 16px; }
 .warm-step .grow { min-width: 0; } .warm-step b { font-size: 15px; } .warm-step .btn { flex: none; white-space: nowrap; }
 .warm-step.done b, .warm-step.done p { color: var(--fg3); }
 .warm-em { width: 44px; height: 44px; font-size: 20px; }
+
+/* Rangs */
+.rank-badge { flex: none; display: block; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .35)); }
+.rank-w { flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; text-align: left; }
+.rank-w h3 { margin-top: 3px; } .rank-w .grow { min-width: 0; }
+.rank-hero { display: flex; flex-direction: column; align-items: center; } .rank-hero > * { max-width: 100%; }
+.rank-hero .eyebrow { margin-top: 14px; } .rank-hero h2 { margin: 6px 0 4px; font-size: 30px; } .rank-hero .track { width: 100%; flex: none; }
+.rank-hero .btn { width: 100%; }
+.rank-on { background: rgba(255, 255, 255, .09); }
+.rank-two .bignum { margin-top: 22px; }
+.rank-live { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 22px; } .rank-live b { font-size: 20px; }
+.rank-up { margin-top: 12px; gap: 14px; text-align: left; }

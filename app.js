@@ -3,7 +3,7 @@
 const KEY = 'muscu.v1';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, warm: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8, island: true, mode: 'salle' };
-const WIDGET_IDS = ['today', 'stats3', 'week', 'music', 'recent', 'records', 'recovery', 'water', 'gym', 'weight', 'calories', 'volume', 'streak', 'quote'];
+const WIDGET_IDS = ['today', 'rank', 'stats3', 'week', 'music', 'recent', 'records', 'recovery', 'water', 'gym', 'weight', 'calories', 'volume', 'streak', 'quote'];
 
 function freshState() {
   const exercises = DEFAULT_EXERCISES.map(([name, muscle, equip, kind]) => ({ id: uid(), name, muscle, equip, kind: kind || 'w' }));
@@ -17,10 +17,10 @@ if (!S || !S.exercises) S = freshState();
 migrate();
 function migrate() {
   S.settings = { ...DEFAULT_SETTINGS, ...S.settings };
-  S.profile = S.profile || {}; S.gyms = S.gyms || []; S.water = S.water || {}; S.measures = S.measures || []; S.body = S.body || [];
+  S.profile = S.profile || {}; S.gyms = S.gyms || []; S.water = S.water || {}; S.measures = S.measures || []; S.rank = S.rank || { ex: null, tests: {} }; S.body = S.body || [];
   if (!S.bag) S.bag = DEFAULT_BAG.map(l => ({ id: uid(), label: l, done: false }));
   if (!S.widgets) S.widgets = WIDGET_IDS.map(id => ({ id, on: true }));
-  WIDGET_IDS.forEach(id => { if (!S.widgets.find(w => w.id === id)) S.widgets.push({ id, on: true }); });
+  WIDGET_IDS.forEach(id => { if (!S.widgets.find(w => w.id === id)) S.widgets.splice(id === 'rank' ? 1 : S.widgets.length, 0, { id, on: true }); });
   const names = new Set(S.exercises.map(e => e.name));
   DEFAULT_EXERCISES.forEach(([name, muscle, equip, kind]) => { if (!names.has(name)) S.exercises.push({ id: uid(), name, muscle, equip, kind: kind || 'w' }); });
   S.tips = S.tips || {};
@@ -395,6 +395,7 @@ function startCard() {
 }
 const HERO_ART = `<span>${ic('weights')}</span><span></span><span></span>`;
 const WIDGETS = {
+  rank: { label: 'Mon rang', render: () => rankWidget() },
   today: { label: 'Prochaine séance', render() {
     const tp = nextPlan();
     const art = `<div class="hero-art">${HERO_ART}</div>`;
@@ -532,7 +533,7 @@ function viewProgram() {
 /* ===== Wizard / accueil guidé ===== */
 function wzSteps(a, onb) {
   const prog = ['goal', 'exp', 'days', 'duration', 'place', a.place && a.place !== 'gym' ? 'equip' : null, a.place === 'both' ? 'dayloc' : null];
-  if (onb) return ['welcome', 'name', 'sex', 'age', 'height', 'weight', ...prog.slice(0, 1), 'target', ...prog.slice(1), a.place && a.place !== 'home' ? 'gym' : null, 'prio', 'pains', 'cardio', 'summary'].filter(Boolean);
+  if (onb) return ['welcome', 'name', 'sex', 'age', 'height', 'weight', ...prog.slice(0, 1), 'target', ...prog.slice(1, 2), 'rankex', a.rankEx ? 'ranktest' : null, ...prog.slice(2), a.place && a.place !== 'home' ? 'gym' : null, 'prio', 'pains', 'cardio', 'summary'].filter(Boolean);
   return [...prog, 'prio', 'pains', 'cardio', 'profile', 'summary'].filter(Boolean);
 }
 function startWizard(prefill, onb) {
@@ -540,6 +541,7 @@ function startWizard(prefill, onb) {
   const base = { goal: null, exp: null, days: [], duration: null, place: null, dayLoc: {}, equip: [], prio: [], pains: [], cardio: null, ...(onb ? JSON.parse(JSON.stringify(prev)) : {}) };
   const a = prefill ? JSON.parse(JSON.stringify(prefill)) : base;
   Object.assign(a, { sex: p.sex || a.sex || '', age: p.age || a.age || '', height: p.height || a.height || '', weight: lastWeight() || a.weight || '', name: p.name || a.name || '', target: p.target || a.target || '' });
+  const rt = S.rank.tests[S.rank.ex] || {}; Object.assign(a, { rankEx: S.rank.ex || '', rankW: rt.w || '', rankR: rt.r ?? '' });
   // anciennes réponses : jours de la semaine -> séances numérotées
   const ds = [...a.days].sort((x, y) => x - y), dl = {};
   ds.forEach((d, i) => { if (a.dayLoc[d]) dl[i] = a.dayLoc[d]; });
@@ -563,7 +565,7 @@ function viewWizard() {
   const wz = ui.wz, a = wz.a, steps = wzSteps(a, wz.onb), st = steps[wz.step];
   if (st === 'welcome') return viewWelcome();
   const n = wz.onb ? wz.step : wz.step + 1, tot = wz.onb ? steps.length - 1 : steps.length;
-  const section = !wz.onb ? 'Ton programme' : ['name', 'sex', 'age', 'height', 'weight', 'goal', 'target'].includes(st) ? '1 · Toi' : ['exp', 'days', 'duration', 'place', 'equip', 'dayloc', 'gym'].includes(st) ? '2 · Ton entraînement' : '3 · Les détails';
+  const section = !wz.onb ? 'Ton programme' : ['name', 'sex', 'age', 'height', 'weight', 'goal', 'target'].includes(st) ? '1 · Toi' : ['exp', 'rankex', 'ranktest', 'days', 'duration', 'place', 'equip', 'dayloc', 'gym'].includes(st) ? '2 · Ton entraînement' : '3 · Les détails';
   let h = `<div class="top page"><button class="icon-btn" data-a="wzBack">${ic('left')}</button><div class="grow center"><p class="eyebrow">${section}</p><p class="small muted">${n} / ${tot}</p></div><button class="icon-btn" data-a="wzClose">${ic('x')}</button></div>`;
   h += `<div class="wz-prog"><i style="width:${n / tot * 100}%"></i></div><div class="${wz.shown === wz.step ? '' : 'fade-in'}">`;
   wz.shown = wz.step;
@@ -581,6 +583,8 @@ function viewWizard() {
   }
   if (st === 'goal') { h += `<p class="wz-q">Quel est ton objectif principal ?</p><div class="opts">${Object.entries(GOALS).map(([k, g]) => opt('goal', k, g.em, g.label, g.d)).join('')}</div>`; canNext = !!a.goal; autoNext = true; }
   if (st === 'exp') { h += `<p class="wz-q">Depuis combien de temps tu fais du sport ?</p><div class="opts">${LEVELS.map((l, i) => opt('exp', l.k, ['🐣', '🌱', '💪', '🔥', '🦍'][i], l.label, l.d)).join('')}</div>`; canNext = !!a.exp; autoNext = true; }
+  if (st === 'rankex') { h += wzRank(st); nextLabel = a.rankEx ? 'Continuer' : 'Passer'; autoNext = true; }
+  if (st === 'ranktest') { h += wzRank(st); nextLabel = wzRankValue(a) == null ? 'Passer' : 'Continuer'; }
   if (st === 'days') {
     h += `<p class="wz-q">Combien de séances par semaine ?</p><p class="muted">En moyenne. Pas besoin de choisir des jours : tes séances s'enchaînent dans l'ordre, quand tu y vas.</p><div class="numpick">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="${a.days.length === n ? 'on' : ''}" data-a="wzDays" data-n="${n}">${n}</button>`).join('')}</div>`;
     canNext = a.days.length > 0;
@@ -609,7 +613,7 @@ function viewWizard() {
     const lvl = LEVELS.find(l => l.k === a.exp);
     h += `<p class="wz-em">✅</p><p class="wz-q">On récapitule${nm ? ', ' + nm : ''}</p><p class="muted">Vérifie, puis génère ton programme. Tu pourras tout modifier ensuite.</p><div class="list" style="margin-top:20px">
       ${[wz.onb && (a.age || a.height || a.weight) ? ['Toi', [a.age && a.age + ' ans', a.height && a.height + ' cm', a.weight && fmtN(num(a.weight), 1) + ' ' + U()].filter(Boolean).join(' · ')] : null,
-        ['Objectif', GOALS[a.goal].em + ' ' + GOALS[a.goal].label + (num(a.target) ? ` (${fmtN(num(a.target), 1)} ${U()})` : '')], ['Expérience', lvl.label], ['Fréquence', `${a.days.length}×/sem`], ['Durée', a.duration + ' min'], ['Lieu', { gym: 'Salle', home: 'Maison', both: 'Salle + maison' }[a.place]],
+        ['Objectif', GOALS[a.goal].em + ' ' + GOALS[a.goal].label + (num(a.target) ? ` (${fmtN(num(a.target), 1)} ${U()})` : '')], ['Expérience', lvl.label], wz.onb && wzRankValue(a) != null ? ['Rang', rankFrom(a.rankEx, wzRankValue(a), a.sex).name + ' · ' + RANK_EX[a.rankEx].label] : null, ['Fréquence', `${a.days.length}×/sem`], ['Durée', a.duration + ' min'], ['Lieu', { gym: 'Salle', home: 'Maison', both: 'Salle + maison' }[a.place]],
         a.place !== 'gym' ? ['Matériel', a.equip.length ? a.equip.map(k => HOME_EQUIP.find(e => e.k === k).label).join(', ') : 'Poids du corps'] : null,
         wz.onb && a.place !== 'home' ? ['Salle', favGym() ? favGym().name : 'Pas encore choisie'] : null,
         ['Priorités', a.prio.join(', ') || 'Aucune'], ['Douleurs', a.pains.map(p => PAINS.find(x => x.k === p).label).join(', ') || 'Aucune'], ['Cardio', { non: 'Non', peu: 'Fin de séance', dedie: 'Séance dédiée' }[a.cardio]]].filter(Boolean).map(([k, v]) => `<div class="item"><span class="muted grow">${k}</span><span class="small" style="text-align:right;max-width:62%">${esc(v)}</span></div>`).join('')}</div>
@@ -622,7 +626,9 @@ function viewWizard() {
 }
 const wzHint = a => { const w = num(a.weight), t = num(a.target); return !w || !t ? '' : t < w ? `−${fmtN(w - t, 1)} ${U()} à perdre` : t > w ? `+${fmtN(t - w, 1)} ${U()} à prendre` : 'Garder ton poids'; };
 // l'indication et le bouton suivent la saisie sans redessiner la page (le clavier reste ouvert)
-function wzRefresh() { const h = $('#wzHint'); if (!h) return; h.textContent = wzHint(ui.wz.a); const b = $('.wz-foot [data-a="wzNext"]'); if (b) b.textContent = ui.wz.a.target ? 'Continuer' : 'Passer'; }
+function wzRefresh() {
+  const l = $('#wzRankLive'); if (l) { l.innerHTML = wzRankLive(ui.wz.a); const b = $('.wz-foot [data-a="wzNext"]'); if (b) b.textContent = wzRankValue(ui.wz.a) == null ? 'Passer' : 'Continuer'; }
+  const h = $('#wzHint'); if (!h) return; h.textContent = wzHint(ui.wz.a); const b = $('.wz-foot [data-a="wzNext"]'); if (b) b.textContent = ui.wz.a.target ? 'Continuer' : 'Passer'; }
 function wzFocus() { const i = $('#app .big-text, #app .bignum input'); if (i) i.focus({ preventScroll: true }); }
 function viewWelcome() {
   return `<div class="welcome fade-in">
@@ -647,6 +653,7 @@ function viewReady() {
     <p class="muted" style="margin-top:10px">Voici ce qu'on a préparé pour toi.</p>
     <div class="list" style="margin-top:24px;text-align:left;width:100%">
       <div class="item"><span class="ico g">${ic('program')}</span><div class="grow"><b>${esc(S.program.name)}</b><p class="tiny muted">${esc(S.program.split)}</p></div></div>
+      ${rankOf(S.rank.ex) ? `<div class="item">${rankBadge(rankOf(S.rank.ex).i, 42)}<div class="grow"><b>Ton rang : ${rankOf(S.rank.ex).name}</b><p class="tiny muted">${RANK_EX[S.rank.ex].label} · bats ton record pour monter</p></div></div>` : ''}
       ${first ? `<div class="item"><span class="ico r">${ic('play')}</span><div class="grow"><b>Première séance : ${esc(first.name)}</b><p class="tiny muted">~${first.est || routineEst(first)} min · quand tu veux</p></div></div>` : ''}
       ${g ? `<div class="item"><span class="ico v">${ic('pin')}</span><div class="grow"><b>${esc(g.name)}</b><p class="tiny muted">Ta salle principale</p></div></div>` : ''}
       ${m ? `<div class="item"><span class="ico y">${ic('food')}</span><div class="grow"><b>${fmtN(m.kcal, 0)} kcal / jour</b><p class="tiny muted">Protéines ${m.prot} g · Glucides ${m.carb} g · Lipides ${m.fat} g</p></div></div>` : ''}
@@ -664,6 +671,7 @@ function applyProgram(a) {
   p.target = num(a.target) ? num(a.target) : '';
   const w = num(a.weight);
   if (w && Math.abs((lastWeight() || 0) - w) > 0.01) { S.body = S.body.filter(b => startOfDay(b.date) !== startOfDay(Date.now())); S.body.push({ id: uid(), date: Date.now(), w }); }
+  if (RANK_EX[a.rankEx]) { S.rank.ex = a.rankEx; const t = S.rank.tests[a.rankEx]; if (wzRankValue(a) != null && !(t && t.r === num(a.rankR) && (t.w || 0) === (num(a.rankW) || 0))) rankSave(a.rankEx, a.rankW, a.rankR); }
   const pid = uid();
   S.routines = S.routines.filter(r => !r.programId);
   const sessions = gen.sessions.map(s => {
@@ -1020,6 +1028,7 @@ function viewMore() {
   let h = topbar('Profil');
   h += `<button class="card row" style="width:100%;text-align:left;gap:14px" data-a="go" data-p="profile"><span class="avatar" style="width:54px;height:54px;font-size:22px">${p.name ? esc(p.name[0].toUpperCase()) : ic('user')}</span>
     <div class="grow"><h3>${esc(p.name || 'Mon profil')}</h3><p class="small muted">${p.goal ? GOALS[p.goal].em + ' ' + GOALS[p.goal].label : 'Renseigne ton profil'}${m ? ' · ' + fmtN(m.kcal, 0) + ' kcal/j' : ''}</p></div><span class="chev"></span></button>`;
+  h += `<div style="margin-top:12px">${rankWidget()}</div>`;
   h += `<h2>Salles de sport</h2><div class="list">${S.gyms.map(g => { const st = gymStatus(g); return `<button class="item chev" data-a="openGym" data-id="${g.id}"><span class="ico v">${ic('pin')}</span><div class="grow"><p class="ell" style="font-weight:600">${esc(g.name)}${g.fav ? ' ⭐' : ''}</p><p class="tiny ${st ? '' : 'muted'}" style="${st ? `color:${st.open ? 'var(--green)' : 'var(--red)'}` : ''}">${st ? st.txt : esc(g.address || 'Pas d\'horaires')}</p></div></button>`; }).join('')}
     <button class="item" data-a="newGym"><span class="ico">${ic('plus')}</span><span class="grow">Ajouter une salle</span></button>
     <button class="item" data-a="findGym"><span class="ico b">${ic('map')}</span><span class="grow">Trouver une salle près de moi</span></button></div>`;
@@ -1210,7 +1219,7 @@ function render() {
       gym: () => { const g = gymById(p.id); return g ? viewGym(g) : null; },
       exercise: () => viewExercise(ex(p.id)), wizard: () => ui.wz ? viewWizard() : null, ready: () => S.program ? viewReady() : null,
       music: () => viewMusic(), library: viewLibrary, calc1rm: viewCalc1rm, plates: viewPlates, timer: viewTimer, macros: viewMacros, bag: viewBag, interval: viewInterval,
-      profile: viewProfile, settings: viewSettings, data: viewData,
+      profile: viewProfile, settings: viewSettings, ranks: viewRanks, data: viewData,
     };
     h = views[p.type] ? views[p.type]() : null;
     if (h == null) { R.stack.pop(); return render(); }
@@ -1390,11 +1399,14 @@ function finishWorkout() {
   }
   w.entries.forEach(e => e.sets.forEach(s => { delete s.phw; delete s.phr; }));
   advanceRotation(w);
+  const rk = rankAll();
   S.workouts.push(w); S.active = null; ui.focus = false; stopRest(); save(); updateWake();
+  const ups = rankUps(rk);
   R.tab = 'stats'; ui.statsTab = 'hist'; R.stack = [{ type: 'workout', id: w.id }]; render();
   const wk = S.workouts.filter(x => x.start >= startOfWeek(Date.now())).length, goal = Math.max(1, S.settings.weekGoal);
   openSheet('Séance terminée 🎉', `<div class="center" style="margin:6px 0 16px;display:flex;flex-direction:column;align-items:center">${ring(Math.min(1, wk / goal), 120, 12, `<b style="font-size:28px">${wk}</b><span class="dim">/${goal}</span>`)}<p class="small muted" style="margin-top:8px">séances cette semaine</p></div>
     <div class="grid3"><div class="stat"><b>${fmtDur(w.end - w.start)}</b><span>Durée</span></div><div class="stat"><b>${woSets(w)}</b><span>Séries</span></div><div class="stat"><b>${fmtN(woVolume(w), 0)}</b><span>${U()}</span></div></div>
+    ${ups.map(rankUpCard).join('')}
     ${prs ? `<div class="hero center" style="margin-top:12px;padding:16px"><b class="display" style="font-size:22px">🏆 ${plural(prs, 'record')} battu${prs > 1 ? 's' : ''} !</b></div>` : ''}
     ${w.rot && nextPlan().r ? `<div class="card flat row" style="margin-top:12px"><span class="ico g">${ic('arrow')}</span><div class="grow"><p class="tiny muted">La prochaine fois</p><b>${esc(nextPlan().r.name)}</b></div></div>` : ''}
     ${w.routineId ? '' : `<button class="btn" style="margin-top:14px" data-a="saveAsRoutine" data-id="${w.id}">Enregistrer comme routine</button>`}
@@ -1450,6 +1462,7 @@ function warmCard(w) {
 
 /* ================= Actions ================= */
 const A = {
+  ...RANK_ACTIONS,
   tab: el => { R.tab = el.dataset.t; R.stack = []; render(); window.scrollTo(0, 0); },
   back, go: el => { closeSheet(true); go({ type: el.dataset.p }); },
   refresh: () => render(),
@@ -1508,6 +1521,7 @@ const A = {
   wzPick: el => {
     const a = ui.wz.a, k = el.dataset.k; let v = el.dataset.v; if (k === 'duration') v = +v;
     if (el.dataset.m) { const i = a[k].indexOf(v); i >= 0 ? a[k].splice(i, 1) : a[k].push(v); render(); return; }
+    if (k === 'rankEx' && a.rankEx !== v) { const q = S.rank.tests[v] || {}; a.rankW = q.w || ''; a.rankR = q.r ?? ''; }
     a[k] = v; const auto = ui.wzAuto; render();
     if (auto) setTimeout(() => { if (ui.wz && page() && page().type === 'wizard') A.wzNext(); }, 220);
   },
