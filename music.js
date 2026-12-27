@@ -161,6 +161,7 @@ function viewMusic() {
   const src = musicSrc(), row = (i, x) => `<div class="tip"><span class="em">${i}</span><p>${x}</p></div>`;
   let h = topbar('Musique', { backBtn: true }) + `<div class="card" data-music="full">${musicCardHTML(false)}</div>`;
   if (src) h += `<div class="list" style="margin-top:14px"><div class="item"><span class="grow">Connecté à</span><b>${SRC_NAME[src]}</b></div><button class="item" data-a="spLogout"><span class="grow" style="color:var(--red)">Déconnecter ou changer</span></button></div>`;
+  else if (S.settings.spotifyId) h += `<div class="list" style="margin-top:14px"><button class="item" data-a="spRedo"><span class="grow">Spotify ne se connecte pas ?</span><span class="small dim">Refaire</span></button></div>`;
   h += `<h2>Comment ça marche</h2><div class="card stack small">
     ${row('🟢', '<b>Spotify</b> : la page officielle s\'ouvre, tu entres ton e-mail et ton mot de passe. Muscu ne les voit jamais. Les boutons pause et suivant demandent <b>Premium</b>.')}
     ${NATIVE ? row('🔴', '<b>Apple Music</b> : aucun mot de passe, appuie juste sur « Autoriser ».') + row('🏝️', 'Pendant une séance, la pochette s\'affiche dans la <b>Dynamic Island</b>. Reste appuyé dessus pour voir le titre et les boutons.') : ''}
@@ -172,6 +173,7 @@ function viewMusic() {
 Object.assign(A, {
   spSetup: () => go({ type: 'music' }),
   spStart: () => spConnect(),
+  spRedo: () => spGuide(),
   spPaste: async () => { const typed = ($('#spIdIn') || {}).value; if (typed && typed.trim()) return spUseId(typed); try { spUseId(await navigator.clipboard.readText()); } catch (e) { toast('Colle le Client ID dans le champ'); const i = $('#spIdIn'); if (i) i.focus(); } },
   spConnect: () => spConnect(),
   amStart: () => musicNat ? musicConnect('apple') : openSheet('Apple Music', `<p class="muted">Il faut d'abord installer la nouvelle version de l'appli avec Sideloadly, par-dessus celle-ci, sans la supprimer.</p><button class="btn primary" style="margin-top:16px" data-a="majPC">Voir le fichier</button>`),
