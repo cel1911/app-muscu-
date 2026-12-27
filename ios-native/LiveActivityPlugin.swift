@@ -5,9 +5,17 @@ import WidgetKit
 
 /// Contrôleur principal : enregistre le module « LiveActivity » auprès de Capacitor.
 class MuscuViewController: CAPBridgeViewController {
+    /// Démarre sur la dernière mise à jour faite dans l'appli, sinon sur la version livrée avec elle
+    override open func instanceDescriptor() -> InstanceDescriptor {
+        let descriptor = super.instanceDescriptor()
+        descriptor.appLocation = MajStore.atLaunch()
+        return descriptor
+    }
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LiveActivityPlugin())
         bridge?.registerPluginInstance(RestSoundPlugin())
+        bridge?.registerPluginInstance(MajPlugin())
+        bridge?.registerPluginInstance(VaultPlugin())
     }
 }
 

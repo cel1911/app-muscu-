@@ -779,3 +779,5 @@ body.kb .sheet-body { padding-bottom: 16px; }
 .welcome-foot .row { gap: 0; } .welcome-foot .row .btn { flex: 1; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 @media (max-height: 900px) { .welcome { padding-top: 8px; } .welcome .logo { width: 76px; height: 76px; margin-bottom: 16px; } .welcome .logo svg { width: 44px; height: 44px; } .welcome-title { font-size: 36px; } .feats { margin-top: 18px; } .feat { padding: 11px 14px; } }
 @media (max-height: 700px) { .welcome .logo { display: none; } .welcome-title { font-size: 28px; } .welcome .feat small { display: none; } }
+
+.maj-card { margin-bottom: 14px; } .maj-card .row { align-items: flex-start; gap: 14px; }

@@ -35,7 +35,7 @@ function migrate() {
   }
   S.v = 4;
 }
-const save = () => { if (typeof liveSync === 'function') liveSync(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
+const save = () => { if (typeof liveSync === 'function') liveSync(); if (typeof vaultSave === 'function' && document.readyState !== 'loading') vaultSave(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
 save();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -373,6 +373,7 @@ function viewHome() {
     <button class="icon-btn sq" data-a="go" data-p="settings" aria-label="Réglages">${ic('gear')}</button></div>`;
   const ws = S.widgets.filter(w => w.on && WIDGETS[w.id]).map(w => WIDGETS[w.id].render() || '');
   ws.splice(Math.min(1, ws.length), 0, startCard() ? `<div style="grid-column:span 2">${startCard()}</div>` : '');
+  if (window.majCard) h += majCard();
   h += `<div class="widgets fade-in">${ws.join('')}</div>`;
   h += `<button class="btn ghost small muted" style="margin-top:14px" data-a="editWidgets">${ic('grid')} Personnaliser l'accueil</button>`;
   return h;
@@ -1051,6 +1052,7 @@ function viewSettings() {
     <label class="field"><span>Verres d'eau / jour</span><input inputmode="numeric" data-in="setting:waterGoal" value="${S.settings.waterGoal}"/></label></div></div>`;
   h += `<div class="list" style="margin-top:14px">${[['autoRest', 'Lancer le repos après chaque série'], ['sound', 'Son à la fin du repos'], ['wake', "Garder l'écran allumé en séance"], ['autoGym', 'Détecter ma salle automatiquement'], ...(NATIVE ? [['island', 'Séance dans la Dynamic Island']] : [])].map(([k, l]) => `<button class="item" data-a="toggle" data-k="${k}"><span class="grow">${l}</span>${toggleHTML(S.settings[k])}</button>${k === 'sound' && S.settings.sound ? `<button class="item" data-a="testSound"><span class="grow">Écouter la sonnerie</span><span class="muted">▶</span></button>` : ''}`).join('')}</div>`;
   h += `<p class="tiny dim" style="margin:10px 4px">${NATIVE ? 'La sonnerie passe dans tes écouteurs s\'ils sont branchés, sinon par le haut-parleur, même en silencieux. Son volume suit celui de ta musique. ' : ''}La détection de salle utilise ta position (avec ton accord) au démarrage d'une séance, pour la comparer aux salles enregistrées. Rien n'est envoyé nulle part.</p>`;
+  if (window.majRow) h += majCard() + majRow();
   return h;
 }
 function viewData() {
@@ -1713,7 +1715,7 @@ const A = {
     };
     inp.click();
   },
-  reset: () => confirmSheet('Tout effacer ?', 'Séances, programme, routines, pesées, salles et exercices perso seront supprimés définitivement.', 'Tout effacer', () => { S = freshState(); stopRest(); save(); R = { tab: 'home', stack: [] }; ui.focus = false; render(); }),
+  reset: () => confirmSheet('Tout effacer ?', 'Séances, programme, routines, pesées, salles et exercices perso seront supprimés définitivement.', 'Tout effacer', () => { nat('Vault', 'clear'); S = freshState(); migrate(); stopRest(); save(); R = { tab: 'home', stack: [] }; ui.focus = false; render(); }),
 };
 
 /* ================= Events ================= */

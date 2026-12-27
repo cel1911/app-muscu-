@@ -50,6 +50,11 @@ Pas de jours fixes : la prochaine séance dépend de la dernière terminée. La 
 ## Style
 Verre transparent façon iOS. `lens.js` dessine l'image de fond et chaque surface de verre en WebGL (déformation au bord, liseré) ; la teinte et le flou de chaque élément se règlent en CSS avec `--gl`. Sans WebGL 2, un verre CSS plus simple prend le relais. L'icône iOS en couches est dans `ios-native/AppIcon.icon`. `--kb` (hauteur du clavier) et `--foot` (pied de page fixe) sont tenus à jour par `app.js`.
 
+## Mises à jour dans l'appli
+L'appli iPhone compare sa version avec `maj.json` (généré à chaque publication du site), télécharge les fichiers modifiés, vérifie leur empreinte et redémarre dessus. Si la nouvelle version ne s'affiche pas, l'ancienne revient toute seule.
+À chaque publication : augmenter `version` et `nouveautes` dans `version.json`, et `VERSION` dans `sw.js`. Si du code Swift change : augmenter `natif` (l'appli propose alors de réinstaller l'IPA), et `min` si la partie web en dépend.
+Les données sont aussi copiées dans le trousseau de l'iPhone, conservé même si l'appli est supprimée.
+
 ## Fin du repos
 `ios-native/RestSoundPlugin.swift` joue `sons/repos.wav` à la fin du repos, écran verrouillé compris : l'appli reste éveillée grâce à un son vide (mode audio en arrière-plan). La notification prend le relais si iOS a fermé l'appli.
 
