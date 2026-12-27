@@ -33,7 +33,12 @@ function migrate() {
     pg.next = last ? (pg.sessions.findIndex(x => x.routineId === last.routineId) + 1) % pg.sessions.length : 0;
     pg.split = String(pg.split || '').replace('j/sem', 'séances/sem');
   }
-  S.v = 4;
+  if ((S.v || 0) < 5) {
+    // jamais deux fois de suite le même mouvement : les séances existantes sont réordonnées, sans rien enlever
+    const get = id => S.exercises.find(e => e.id === id), sort = its => its.every(i => get(i.exId)) ? spreadMoves(its, get) : its;
+    for (const r of S.routines) { r.items = sort(r.items); if (r.street) r.street = sort(r.street); }
+  }
+  S.v = 5;
 }
 const save = () => { if (typeof liveSync === 'function') liveSync(); if (typeof vaultSave === 'function' && document.readyState !== 'loading') vaultSave(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
 save();
