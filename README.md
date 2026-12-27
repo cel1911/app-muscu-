@@ -55,6 +55,9 @@ L'appli iPhone compare sa version avec `maj.json` (généré à chaque publicati
 À chaque publication : augmenter `version` et `nouveautes` dans `version.json`, et `VERSION` dans `sw.js`. Si du code Swift change : augmenter `natif` (l'appli propose alors de réinstaller l'IPA), et `min` si la partie web en dépend.
 Les données sont aussi copiées dans le trousseau de l'iPhone, conservé même si l'appli est supprimée.
 
+## Venir d'une autre appli
+`import.js` lit un export CSV avec une ligne par série (Hevy, Strong ou autre, d'après le nom des colonnes) et ajoute les séances sans doublon. Chemin : Données › Venir d'une autre appli.
+
 ## Rangs
 `rank.js` classe un exercice au choix, de Bronze à Légende, avec la meilleure série (séances ou test saisi à la main). Repères dans `RANK_EX`, faits pour l'appli. Blasons (`img/rangs`) créés avec un générateur d'images.
 
