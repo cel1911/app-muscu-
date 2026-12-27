@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -91,15 +91,11 @@ jobs:
           SITE=$!
           mkdir -p photos; xcrun simctl install "$ID" $APP
           xcrun simctl launch --console-pty "$ID" fr.muscu.app > console.txt 2>&1 &
-          attendre() { for i in $(seq 1 200); do grep -q "$1" console.txt && return; sleep 2; done; echo "jamais vu : $1"; }
+          attendre() { for i in $(seq 1 120); do grep -q "$1" console.txt && return; sleep 2; done; echo "jamais vu : $1"; }
           for e in bienvenue nom poids ferme; do attendre "DEMO etape $e"; sleep 1; xcrun simctl io "$ID" screenshot photos/0-$e.png; done
           attendre "DEMO donnees"; sleep 20; xcrun simctl io "$ID" screenshot photos/a-accueil.png
           attendre "LiveActivity sync"; sleep 5; xcrun simctl io "$ID" screenshot photos/b-seance.png
           xcrun simctl launch "$ID" com.apple.Preferences; sleep 6; xcrun simctl io "$ID" screenshot photos/c-ile.png
-          # écran verrouillé : la séance et la musique (Cmd+L dans le simulateur, si le Mac l'autorise)
-          open -a Simulator; sleep 3; osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "l" using command down' || true
-          sleep 3; osascript -e 'tell application "System Events" to keystroke "l" using command down' || true; sleep 3; xcrun simctl io "$ID" screenshot photos/c-verrou.png || true
-          osascript -e 'tell application "System Events" to keystroke "h" using {command down, shift down}' || true
           attendre "REPOS sonne"; sleep 4; xcrun simctl launch "$ID" fr.muscu.app
           attendre "DEMO version active 100"; sleep 4; xcrun simctl io "$ID" screenshot photos/d-maj.png
           curl -s -m 5 -o /dev/null -w "DEMO site du Mac : %{http_code}\n" http://localhost:8099/maj.json || true
