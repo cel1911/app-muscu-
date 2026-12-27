@@ -106,7 +106,7 @@ final class MusicHub: NSObject, ASWebAuthenticationPresentationContextProviding 
             guard source != nil else { return }
             var wait = playing ? (here ? 5.0 : 10.0) : (here ? 6.0 : 20.0)
             let left = length - now
-            if playing, length > 0, left < wait { wait = max(1, left + 0.8) } // le titre suivant s'affiche dès qu'il commence
+            if playing, left > 0, left < wait { wait = left + 0.8 } // le titre suivant s'affiche dès qu'il commence
             timer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { _ in Task { @MainActor in MusicHub.shared.poll() } }
         }
     }
