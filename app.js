@@ -145,8 +145,10 @@ const workSets = e => e.sets.filter(s => s.done && s.t !== 'W');
 // Volume : au poids du corps, on compte la part du corps réellement soulevée (+ lest)
 const bwShare = x => x.kind !== 'r' ? 0 : /^(Tractions(?! scap)|Dips$|Dips triceps|Muscle-up)/.test(x.name) ? 1 : /^(Pompes|Pike|Rowing inv)/.test(x.name) ? 0.65 : ['Quadriceps', 'Ischios', 'Fessiers'].includes(x.muscle) ? 0.6 : 0;
 const bwLoad = (w, x) => { const k = bwShare(x); return k ? k * (w.bw || lastWeight() || 0) : 0; };
-const setVol = (s, load = 0) => ((num(s.w) || 0) + load) * (num(s.r) || 0);
-const woVolume = w => w.entries.reduce((a, e) => { const x = ex(e.exId); if (x.kind === 't') return a; const load = bwLoad(w, x); return a + workSets(e).reduce((b, s) => b + setVol(s, load), 0); }, 0);
+// Deux haltères : on note le poids d'un seul, le total compte les deux (sauf exercices à un seul haltère)
+const hands = x => x.equip === 'Haltères' && x.kind === 'w' && !/haltère(?!s)|unilat|(un|1|une) (bras|main|jambe)|concentr|pull-?over|goblet|(single|one)[ -](arm|leg)/i.test(x.name) ? 2 : 1;
+const setVol = (s, load = 0, n = 1) => ((num(s.w) || 0) * n + load) * (num(s.r) || 0);
+const woVolume = w => w.entries.reduce((a, e) => { const x = ex(e.exId); if (x.kind === 't') return a; const load = bwLoad(w, x); return a + workSets(e).reduce((b, s) => b + setVol(s, load, hands(x)), 0); }, 0);
 const woSets = w => w.entries.reduce((a, e) => a + workSets(e).length, 0);
 const sortedWorkouts = () => [...S.workouts].sort((a, b) => b.start - a.start);
 const plural = (n, w, p) => `${n} ${n > 1 ? (p || w + 's') : w}`;
@@ -211,8 +213,8 @@ function exHistory(exId, excludeId) {
       if (e.exId !== exId) continue;
       const sets = workSets(e);
       if (!sets.length) continue;
-      let best1 = 0, maxW = 0, vol = 0, maxR = 0; const load = bwLoad(w, ex(exId));
-      for (const s of sets) { const W = num(s.w) || 0, R = num(s.r) || 0; best1 = Math.max(best1, e1rm(W, R)); maxW = Math.max(maxW, W); maxR = Math.max(maxR, R); vol += (W + load) * R; }
+      let best1 = 0, maxW = 0, vol = 0, maxR = 0; const load = bwLoad(w, ex(exId)), n = hands(ex(exId));
+      for (const s of sets) { const W = num(s.w) || 0, R = num(s.r) || 0; best1 = Math.max(best1, e1rm(W, R)); maxW = Math.max(maxW, W); maxR = Math.max(maxR, R); vol += setVol(s, load, n); }
       out.push({ wid: w.id, date: w.start, sets: e.sets.filter(s => s.done), best1, maxW, vol, maxR });
     }
   }
@@ -843,7 +845,7 @@ function entryBlock(w, e) {
   const isT = x.kind === 't', isR = x.kind === 'r';
   const hint = hintFor(w, e);
   let h = `<div class="card ex" data-entry="${e.id}"><div class="ex-title"><button data-a="viewImg" data-id="${x.id}" aria-label="Voir le mouvement">${exThumb(x, 58)}</button><button class="grow" style="text-align:left;min-width:0" data-a="openEx" data-id="${x.id}"><h3>${esc(x.name)}</h3>
-    <p class="tiny muted" style="margin-top:3px">${esc(x.muscle)}${e.target ? ' · ' + esc(fmtTarget(e.target, x.kind)) : ''} · repos ${fmtSec(e.rest ?? S.settings.rest)}</p>${hint ? `<span class="hint">💡 ${esc(hint)}</span>` : ''}</button>
+    <p class="tiny muted" style="margin-top:3px">${esc(x.muscle)}${e.target ? ' · ' + esc(fmtTarget(e.target, x.kind)) : ''} · repos ${fmtSec(e.rest ?? S.settings.rest)}</p>${hands(x) > 1 ? '<p class="tiny muted">Note le poids d\'un seul haltère</p>' : ''}${hint ? `<span class="hint">💡 ${esc(hint)}</span>` : ''}</button>
     <button class="icon-btn" style="width:36px;height:36px" data-a="exMenu" data-e="${e.id}">${ic('dots')}</button></div>`;
   if (e.note) h += `<div class="ex-note">${esc(e.note)}</div>`;
   h += `<table class="sets"><thead><tr><th style="width:38px">Série</th><th>Avant</th>${isT ? '' : `<th style="width:24%">${isR ? 'Lest' : U()}</th>`}<th style="width:${isT ? 30 : 20}%">${isT ? 'Sec.' : 'Reps'}</th><th style="width:44px"></th></tr></thead><tbody>`;
@@ -1074,6 +1076,7 @@ function viewData() {
   return topbar('Données', { backBtn: true }) + `<div class="list"><button class="item chev" data-a="export"><span class="ico b">${ic('share')}</span><span class="grow">Exporter une sauvegarde</span></button>
     <button class="item chev" data-a="import"><span class="ico gr">${ic('data')}</span><span class="grow">Importer une sauvegarde</span></button>
     <button class="item chev" data-a="exportCsv"><span class="ico">${ic('stats')}</span><span class="grow">Exporter en CSV (Excel)</span></button></div>
+    ${impRow()}
     <div class="list" style="margin-top:14px"><button class="item" data-a="reset"><span class="grow" style="color:var(--red)">Tout effacer</span></button></div>
     <p class="tiny dim center" style="margin-top:20px">Tout est stocké sur ton téléphone. Exporte une sauvegarde de temps en temps (dans Fichiers ou iCloud).</p>`;
 }

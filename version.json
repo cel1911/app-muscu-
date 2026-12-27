@@ -1,6 +1,6 @@
 {
-  "version": 20,
+  "version": 21,
   "natif": 1,
   "min": 1,
-  "nouveautes": "Le total de kilos soulevés s'affiche en grand à la fin de chaque séance, comparé à la dernière fois."
+  "nouveautes": "Récupère tes séances d'une autre appli (Profil, Données), total de kilos soulevés en grand à la fin de chaque séance, deux haltères comptés automatiquement."
 }
