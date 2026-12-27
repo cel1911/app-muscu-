@@ -111,7 +111,7 @@ jobs:
           ICT=$({ find /Applications/Xcode*.app/Contents/Applications -name ictool -type f 2>/dev/null || true; } | head -1); echo "ictool : $ICT"
           [ -z "$ICT" ] || for r in Default Dark ClearLight ClearDark; do "$ICT" ios-native/AppIcon.icon --export-image --output-file "photos/icone-$r.png" --platform iOS --rendition $r --width 512 --height 512 --scale 1 || "$ICT" ios-native/AppIcon.icon --export-preview iOS $r 512 512 1 "photos/icone-$r.png" || true; done
           mv console.txt console3.txt
-          for c in console1 console2 console3; do echo "== $c"; grep -E "DEMO|REPOS|MAJ|LiveActivity|rror" $c.txt | cut -c1-300 | head -40 || true; done
+          for c in console1 console2 console3; do echo "== $c"; grep -E "DEMO|REPOS|MAJ|PONT|LiveActivity|rror" $c.txt | cut -c1-300 | head -40 || true; done
           # photos réduites dans le journal, pour les relire sans télécharger d'archive
           for f in photos/*.png; do
             sips -Z 1100 -s format jpeg -s formatOptions 70 "$f" --out p.jpg >/dev/null

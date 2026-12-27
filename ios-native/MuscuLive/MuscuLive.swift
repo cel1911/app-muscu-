@@ -149,6 +149,7 @@ struct MuscuLiveActivity: Widget {
 
 @main
 struct MuscuLiveBundle: WidgetBundle {
+    init() { Task { await MuscuBridge.fetch() } } // la Dynamic Island réveille aussi les widgets
     var body: some Widget {
         NextWidget(); WeekWidget(); RecoveryWidget(); WaterWidget(); DashWidget()
         MuscuLiveActivity()

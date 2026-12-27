@@ -5,7 +5,7 @@ require 'json'
 root = File.expand_path('..', __dir__)
 app = File.join(root, 'ios/App')
 demo = ENV['DEMO'] == '1'
-FileUtils.cp(%w[MuscuActivity.swift MuscuStore.swift MuscuWidgetViews.swift LiveActivityPlugin.swift RestSoundPlugin.swift MajPlugin.swift muscu.entitlements].map { |f| File.join(__dir__, f) }, File.join(app, 'App'))
+FileUtils.cp(%w[MuscuActivity.swift MuscuStore.swift MuscuWidgetViews.swift LiveActivityPlugin.swift RestSoundPlugin.swift MajPlugin.swift MuscuBridge.swift BridgeServer.swift muscu.entitlements].map { |f| File.join(__dir__, f) }, File.join(app, 'App'))
 FileUtils.cp_r(File.join(__dir__, 'MuscuLive'), app)
 
 scene = File.join(app, 'App/SceneDelegate.swift')
@@ -20,14 +20,15 @@ info['UIBackgroundModes'] = ['audio'] # la sonnerie de fin de repos doit partir 
 info['MuscuNatif'] = JSON.parse(File.read(File.join(root, 'version.json')))['natif']
 info['MuscuMaj'] = demo ? 'http://localhost:8099/' : 'https://cel1911.github.io/app-muscu-/'
 info['NSAppTransportSecurity'] = { 'NSAllowsLocalNetworking' => true } if demo
+info['MuscuSansPartage'] = true if demo
 Xcodeproj::Plist.write_to_path(info, plist)
 
 project = Xcodeproj::Project.open(File.join(app, 'App.xcodeproj'))
 target = project.targets.find { |t| t.name == 'App' } or abort 'Cible App introuvable'
 group = project.main_group.find_subpath('App', false) or abort 'Groupe App introuvable'
-shared = %w[MuscuActivity.swift MuscuStore.swift].map { |f| group.new_reference(f) }
+shared = %w[MuscuActivity.swift MuscuStore.swift MuscuBridge.swift].map { |f| group.new_reference(f) }
 views = group.new_reference('MuscuWidgetViews.swift')
-target.add_file_references(shared + [group.new_reference('LiveActivityPlugin.swift'), group.new_reference('RestSoundPlugin.swift'), group.new_reference('MajPlugin.swift')])
+target.add_file_references(shared + [group.new_reference('LiveActivityPlugin.swift'), group.new_reference('RestSoundPlugin.swift'), group.new_reference('MajPlugin.swift'), group.new_reference('BridgeServer.swift')])
 target.build_configurations.each { |c| c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/muscu.entitlements' }
 
 # Icône en couches (Icon Composer) : iOS 26 et suivants la rendent en Liquid Glass, y compris en mode transparent
@@ -59,6 +60,8 @@ embed = target.new_copy_files_build_phase('Embed App Extensions')
 embed.symbol_dst_subfolder_spec = :plug_ins
 embed.add_file_reference(ext.product_reference).settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 if demo # compilation d'essai : rendu des widgets et séance fictive
+  live_plist = File.join(app, 'MuscuLive/Info.plist')
+  Xcodeproj::Plist.write_to_path(Xcodeproj::Plist.read_from_path(live_plist).merge('MuscuSansPartage' => true), live_plist)
   FileUtils.cp(File.join(__dir__, 'demo/Demo.swift'), File.join(app, 'App'))
   target.add_file_references([views, group.new_reference('Demo.swift')])
   target.add_resources([knight])

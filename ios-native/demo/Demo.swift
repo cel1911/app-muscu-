@@ -9,6 +9,7 @@ enum Demo {
         Task { @MainActor in
             for i in 1...30 {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
+                await MuscuBridge.fetch()
                 if Snapshot.load() != nil { NSLog("DEMO donnees recues apres %d s", i * 2); return shots() }
             }
             NSLog("DEMO aucune donnee ; brut = %@", MuscuStore.read("etat") ?? "rien")
