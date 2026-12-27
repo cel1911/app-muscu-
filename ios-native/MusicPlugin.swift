@@ -184,7 +184,8 @@ final class MusicHub: NSObject, ASWebAuthenticationPresentationContextProviding 
     // MARK: Spotify
 
     private func spotify(_ method: String, _ path: String) async -> (Int, Any?) {
-        guard Date() < accessEnd || (await renew()), let url = URL(string: "https://api.spotify.com/v1/me/player" + path) else { return (0, nil) }
+        if Date() >= accessEnd { guard await renew() else { return (0, nil) } }
+        guard let url = URL(string: "https://api.spotify.com/v1/me/player" + path) else { return (0, nil) }
         var r = URLRequest(url: url, timeoutInterval: 10)
         r.httpMethod = method; r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
         guard let (d, a) = try? await URLSession.shared.data(for: r), let http = a as? HTTPURLResponse else { return (0, nil) }
