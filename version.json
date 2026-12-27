@@ -1,6 +1,6 @@
 {
-  "version": 22,
-  "natif": 1,
+  "version": 23,
+  "natif": 2,
   "min": 1,
-  "nouveautes": "Classement entre potes : crée un groupe, envoie le code, et compare vos rangs, vos dernières séances et vos kilos soulevés."
+  "nouveautes": "Musique : connexion Spotify et Apple Music beaucoup plus simple."
 }

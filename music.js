@@ -1,7 +1,8 @@
 'use strict';
-/* ================= Musique : Spotify (Web API, connexion PKCE) =================
-   L'utilisateur crée une appli gratuite sur developer.spotify.com et colle son Client ID.
-   Redirections à déclarer chez Spotify :
+/* ================= Musique : Spotify et Apple Music =================
+   Appli iPhone récente : tout passe par ios-native/MusicPlugin.swift (connexion, titre en cours, Dynamic Island).
+   Site web et anciennes applis : Spotify seulement, avec le code ci-dessous (connexion PKCE).
+   Spotify exige que l'appli soit déclarée une fois sur developer.spotify.com (Client ID, qui n'est pas un secret), avec ces redirections :
      - appli iPhone : fr.muscu.app://spotify
      - version web  : https://cel1911.github.io/app-muscu-/            */
 const SP_SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
@@ -11,6 +12,9 @@ const SP_REDIRECT_WEB = 'https://cel1911.github.io/app-muscu-/';
 const SP_DEFAULT_ID = '';
 const spId = () => (S.settings.spotifyId || SP_DEFAULT_ID || '').trim();
 const spRedirect = () => NATIVE ? SP_REDIRECT_NATIVE : location.origin + location.pathname.replace(/index\.html$/, '');
+const musicNat = NATIVE && (window.Capacitor.PluginHeaders || []).some(p => p.name === 'Music');
+const musicSrc = () => musicNat ? S.music || null : S.spotify ? 'spotify' : null; // 'spotify', 'apple' ou rien
+const SRC_NAME = { spotify: 'Spotify', apple: 'Apple Music' };
 let np = null, npAt = 0, npTimer = null, npBusy = false;
 
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -19,6 +23,7 @@ function randStr(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); re
 async function spConnect() {
   const id = spId();
   if (!id) return spGuide();
+  if (musicNat) return musicConnect('spotify', id);
   const verifier = randStr(64);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   // le verifier voyage aussi dans "state" : la page de retour peut s'ouvrir dans un autre contexte (PWA iOS)
@@ -52,7 +57,7 @@ async function spToken() {
   if (Date.now() < s.exp) return s.access;
   try {
     const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.refresh, client_id: S.settings.spotifyId }) });
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.refresh, client_id: spId() }) });
     const t = await r.json();
     if (!r.ok) { if (t.error === 'invalid_grant') { S.spotify = null; save(); toast('Reconnecte Spotify'); } return null; }
     S.spotify = { access: t.access_token, refresh: t.refresh_token || s.refresh, exp: Date.now() + (t.expires_in - 60) * 1000 }; save();
@@ -64,8 +69,20 @@ async function spApi(path, method = 'GET') {
   try { const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + tok } }); return { status: r.status, data: r.status === 200 ? await r.json().catch(() => null) : null }; }
   catch (e) { return { status: 0 }; }
 }
+async function musicConnect(source, client = '') {
+  if (musicConnect.busy) return; musicConnect.busy = true;
+  const r = await nat('Music', 'connect', { source, client }); musicConnect.busy = false;
+  if (!r || r.error) return toast((r && r.error) || 'Connexion impossible, réessaie');
+  S.music = source; save(); musicGot(r); closeSheet(true); render(); toast(SRC_NAME[source] + ' connecté 🎵');
+}
+// Titre envoyé par la partie iPhone
+function musicGot(d) {
+  if (!d) return;
+  if (d.lost) { S.music = null; np = null; save(); render(); return toast('Reconnecte Spotify'); }
+  np = d.source ? d : null; npAt = Date.now(); renderMusicSlots();
+}
 async function spPoll(force) {
-  if (!S.spotify || npBusy) return;
+  if (musicNat || !S.spotify || npBusy) return;
   if (!force && document.visibilityState !== 'visible') return;
   npBusy = true;
   const r = await spApi('/me/player?additional_types=episode');
@@ -83,6 +100,7 @@ async function spControl(action) {
   const map = { play: ['/me/player/play', 'PUT'], pause: ['/me/player/pause', 'PUT'], next: ['/me/player/next', 'POST'], prev: ['/me/player/previous', 'POST'] };
   if (np && !np.none && (action === 'play' || action === 'pause')) { np.playing = action === 'play'; np.prog = curProg(); npAt = Date.now(); renderMusicSlots(); }
   haptic('LIGHT');
+  if (musicNat) { const r = await nat('Music', 'control', { action }); if (r && r.error) toast(r.error); return; }
   const r = await spApi(...map[action]);
   if (r.status === 403) toast('Le contrôle de la lecture demande Spotify Premium');
   else if (r.status === 404) toast('Lance d\'abord la musique dans Spotify');
@@ -93,17 +111,12 @@ const mmss = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) 
 
 /* ---- Affichage ---- */
 function musicCardHTML(compact) {
-  if (!S.spotify) {
-    if (compact) return '';
-    const apps = [['Spotify', 'spotify://', '#1DB954'], ['Apple Music', 'music://', '#fa2d48'], ['Deezer', 'deezer://', '#a238ff'], ['YouTube Music', 'youtubemusic://', '#ff0000']];
-    return `<div class="row between"><div class="row" style="gap:12px"><span class="music-cover">${ic('music')}</span><div><h3>Ta musique</h3><p class="tiny muted">Vois et pilote ta musique Spotify ici</p></div></div></div>
-      <button class="btn sp-btn" data-a="spStart">${SP_LOGO} Se connecter avec Spotify</button>
-      <div class="music-apps">${apps.map(([n, u, c]) => `<button class="music-app" data-a="openUrl" data-u="${u}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>`;
-  }
+  const src = musicSrc();
+  if (!src) return compact ? '' : `<div class="row" style="gap:12px"><span class="music-cover">${ic('music')}</span><div><h3>Ta musique</h3><p class="tiny muted">${NATIVE ? 'Dans l\'appli et la Dynamic Island' : 'Vois et pilote ta musique ici'}</p></div></div>${musicButtons()}`;
   if (!np || np.none) {
     if (compact) return '';
-    return `<div class="row between"><div class="row" style="gap:12px"><span class="music-cover">${ic('music')}</span><div><h3>Rien en lecture</h3><p class="tiny muted">Lance ta playlist dans Spotify</p></div></div><span style="color:#1DB954">${ic('music')}</span></div>
-      <div class="row" style="gap:8px;margin-top:14px"><button class="btn sm" style="flex:1" data-a="openUrl" data-u="spotify://">Ouvrir Spotify</button><button class="btn sm" style="flex:1" data-a="spControl" data-k="play">${ic('play')} Reprendre</button></div>`;
+    return `<div class="row between"><div class="row" style="gap:12px"><span class="music-cover">${ic('music')}</span><div><h3>Rien en lecture</h3><p class="tiny muted">Lance ta playlist dans ${SRC_NAME[src]}</p></div></div><span>${ic('music')}</span></div>
+      <div class="row" style="gap:8px;margin-top:14px"><button class="btn sm" style="flex:1" data-a="openUrl" data-u="${src === 'apple' ? 'music' : 'spotify'}://">Ouvrir ${SRC_NAME[src]}</button><button class="btn sm" style="flex:1" data-a="spControl" data-k="play">${ic('play')} Reprendre</button></div>`;
   }
   const pct = np.dur ? curProg() / np.dur * 100 : 0;
   const cover = np.img ? `<img src="${esc(np.img)}" alt="">` : ic('music');
@@ -114,28 +127,27 @@ function musicCardHTML(compact) {
   return `<div class="np"><span class="np-cover">${cover}</span><div class="grow" style="min-width:0"><div class="row between"><b class="ell" style="font-size:17px">${esc(np.title)}</b><span style="color:inherit;flex:none">${ic('music')}</span></div><p class="small muted ell">${esc(np.artist)}</p>
     <div class="np-bar"><i style="width:${pct}%"></i></div><div class="row between tiny muted np-times"><span class="np-cur">${mmss(curProg())}</span><span>${mmss(np.dur)}</span></div></div></div>${ctr}`;
 }
+const musicButtons = () => `<div class="stack" style="margin-top:14px"><button class="btn sp-btn" data-a="spStart">${SP_LOGO} Connecter Spotify</button>${NATIVE ? `<button class="btn am-btn" data-a="amStart">${ic('music')} Connecter Apple Music</button>` : ''}</div>`;
 function renderMusicSlots() { document.querySelectorAll('[data-music]').forEach(el => { el.innerHTML = musicCardHTML(el.dataset.music === 'mini'); }); }
 function tickMusic() {
   if (!np || np.none) return;
   const pct = np.dur ? curProg() / np.dur * 100 : 0;
   document.querySelectorAll('.np-bar i').forEach(i => i.style.width = pct + '%');
   document.querySelectorAll('.np-cur').forEach(c => c.textContent = mmss(curProg()));
-  if (np.playing && curProg() >= np.dur - 300) spPoll(true);
+  if (!musicNat && np.playing && curProg() >= np.dur - 300) spPoll(true);
 }
 
 const SP_LOGO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-8.9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.2-.5 9.9 1.1.3.2.4.6.2.9zm1.2-2.8a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.1-1.2a.8.8 0 1 1-.5-1.5c3.7-1.1 8.3-.6 11.4 1.4.4.2.5.7.2 1zm.1-2.9C14.6 8.8 9.2 8.6 6.1 9.5a.9.9 0 1 1-.5-1.8c3.6-1.1 9.5-.9 13.2 1.3a.9.9 0 0 1-.9 1.7z"/></svg>';
 function spGuide() {
+  const uri = NATIVE ? SP_REDIRECT_NATIVE : SP_REDIRECT_WEB;
   openSheet('Connecter Spotify', `<div class="sp-guide">
-    <p class="muted small" style="margin-bottom:14px">Spotify demande une petite configuration <b>une seule fois</b> (3 min). Ensuite, plus jamais.</p>
-    <div class="sp-step"><span class="sp-n">1</span><div class="grow"><b>Ouvre le site Spotify</b><p class="tiny muted">Connecte-toi avec ton compte Spotify habituel (e-mail + mot de passe, ou Apple/Google).</p>
+    <p class="muted small" style="margin-bottom:14px">Spotify veut que l'appli soit déclarée <b>une seule fois</b>, par un compte <b>Premium</b>. Ensuite : ton e-mail, ton mot de passe, et c'est tout.</p>
+    <div class="sp-step"><span class="sp-n">1</span><div class="grow"><b>Copie cette adresse</b><button class="copy-line" style="margin-top:8px" data-a="copyTxt" data-t="${uri}">📋 ${uri}</button></div></div>
+    <div class="sp-step"><span class="sp-n">2</span><div class="grow"><b>Crée l'appli chez Spotify</b><p class="tiny muted">Connecte-toi, écris <b>Muscu</b> comme nom et description, colle l'adresse dans <b>Redirect URIs</b> puis <b>Add</b>. Coche <b>Web API</b> et enregistre.</p>
       <button class="btn sm sp-btn" style="margin-top:8px" data-a="openUrl" data-u="https://developer.spotify.com/dashboard/create">${SP_LOGO} Ouvrir Spotify</button></div></div>
-    <div class="sp-step"><span class="sp-n">2</span><div class="grow"><b>Remplis le formulaire</b><p class="tiny muted">Nom et description : <b>Muscu</b>. Dans <b>Redirect URIs</b>, colle ces 2 adresses (touche pour copier, puis « Add ») :</p>
-      <button class="copy-line" data-a="copyTxt" data-t="${SP_REDIRECT_NATIVE}">📋 ${SP_REDIRECT_NATIVE}</button>
-      <button class="copy-line" style="margin-top:6px" data-a="copyTxt" data-t="${SP_REDIRECT_WEB}">📋 ${SP_REDIRECT_WEB}</button>
-      <p class="tiny muted" style="margin-top:6px">Coche <b>Web API</b>, accepte les conditions, puis <b>Save</b>.</p></div></div>
-    <div class="sp-step"><span class="sp-n">3</span><div class="grow"><b>Copie le « Client ID » et reviens ici</b><p class="tiny muted">Il est affiché en haut de la page de ton appli Spotify (une suite de lettres et chiffres).</p>
+    <div class="sp-step"><span class="sp-n">3</span><div class="grow"><b>Copie le « Client ID » et reviens</b>
       <button class="btn primary" style="margin-top:10px" data-a="spPaste">📋 Coller et connecter</button>
-      <input id="spIdIn" style="margin-top:8px" placeholder="…ou colle le Client ID ici" autocomplete="off" autocapitalize="off" spellcheck="false"/></div></div></div>`);
+      <input id="spIdIn" style="margin-top:8px" placeholder="…ou colle-le ici" autocomplete="off" autocapitalize="off" spellcheck="false"/></div></div></div>`);
 }
 async function spUseId(text) {
   const m = String(text || '').match(/[0-9a-f]{32}/i);
@@ -146,19 +158,13 @@ async function spUseId(text) {
 /* Widget accueil + page de réglage */
 WIDGETS.music.render = () => `<div class="w span2 music-v" data-music="full">${musicCardHTML(false)}</div>`;
 function viewMusic() {
-  const id = S.settings.spotifyId || '';
-  let h = topbar('Musique', { backBtn: true, sub: 'Spotify' });
-  h += `<div class="card" data-music="full">${musicCardHTML(false)}</div>`;
-  h += `<h2>Connexion</h2><div class="card stack small">
-    <p class="muted">Spotify demande que chaque appli ait sa propre clé. À faire une seule fois (5 min) :</p>
-    <div class="tip"><span class="em">1️⃣</span><p>Va sur <b>developer.spotify.com/dashboard</b>, connecte-toi avec ton compte Spotify et clique sur <b>Create app</b>.</p></div>
-    <div class="tip"><span class="em">2️⃣</span><p>Nom : <b>Muscu</b>, description : ce que tu veux. Dans <b>Redirect URIs</b>, ajoute ces deux adresses (touche pour copier) :</p></div>
-    <button class="copy-line" data-a="copyTxt" data-t="${SP_REDIRECT_NATIVE}">${SP_REDIRECT_NATIVE}</button>
-    <button class="copy-line" data-a="copyTxt" data-t="https://cel1911.github.io/app-muscu-/">https://cel1911.github.io/app-muscu-/</button>
-    <div class="tip"><span class="em">3️⃣</span><p>Coche <b>Web API</b>, accepte les conditions et <b>Save</b>. Ouvre <b>Settings</b> et copie le <b>Client ID</b>.</p></div>
-    <label class="field"><span>Client ID</span><input data-in="setting:spotifyId" value="${esc(id)}" placeholder="ex. 3f9a1c…" autocomplete="off" autocapitalize="off" spellcheck="false"/></label>
-    ${S.spotify ? `<button class="btn" data-a="spLogout">Déconnecter Spotify</button>` : `<button class="btn sp-btn" data-a="spStart">${SP_LOGO} Se connecter avec Spotify</button>`}
-    <p class="tiny dim">Voir le titre en cours marche avec un compte gratuit. Mettre en pause / passer au suivant depuis l'appli demande <b>Spotify Premium</b> (règle de Spotify). Tes identifiants restent sur ton téléphone.</p></div>`;
+  const src = musicSrc(), row = (i, x) => `<div class="tip"><span class="em">${i}</span><p>${x}</p></div>`;
+  let h = topbar('Musique', { backBtn: true }) + `<div class="card" data-music="full">${musicCardHTML(false)}</div>`;
+  if (src) h += `<div class="list" style="margin-top:14px"><div class="item"><span class="grow">Connecté à</span><b>${SRC_NAME[src]}</b></div><button class="item" data-a="spLogout"><span class="grow" style="color:var(--red)">Déconnecter ou changer</span></button></div>`;
+  h += `<h2>Comment ça marche</h2><div class="card stack small">
+    ${row('🟢', '<b>Spotify</b> : la page officielle s\'ouvre, tu entres ton e-mail et ton mot de passe. Muscu ne les voit jamais. Les boutons pause et suivant demandent <b>Premium</b>.')}
+    ${NATIVE ? row('🔴', '<b>Apple Music</b> : aucun mot de passe, appuie juste sur « Autoriser ».') + row('🏝️', 'Pendant une séance, la pochette s\'affiche dans la <b>Dynamic Island</b>. Reste appuyé dessus pour voir le titre et les boutons.') : ''}
+    ${row('ℹ️', 'Deezer et YouTube Music ne laissent pas les autres applis voir leur musique.')}</div>`;
   return h;
 }
 
@@ -168,7 +174,8 @@ Object.assign(A, {
   spStart: () => spConnect(),
   spPaste: async () => { const typed = ($('#spIdIn') || {}).value; if (typed && typed.trim()) return spUseId(typed); try { spUseId(await navigator.clipboard.readText()); } catch (e) { toast('Colle le Client ID dans le champ'); const i = $('#spIdIn'); if (i) i.focus(); } },
   spConnect: () => spConnect(),
-  spLogout: () => { S.spotify = null; np = null; save(); render(); toast('Spotify déconnecté'); },
+  amStart: () => musicNat ? musicConnect('apple') : openSheet('Apple Music', `<p class="muted">Il faut d'abord installer la nouvelle version de l'appli avec Sideloadly, par-dessus celle-ci, sans la supprimer.</p><button class="btn primary" style="margin-top:16px" data-a="majPC">Voir le fichier</button>`),
+  spLogout: () => { if (musicNat) nat('Music', 'disconnect'); S.spotify = null; S.music = null; np = null; save(); render(); toast('Musique déconnectée'); },
   spControl: el => spControl(el.dataset.k),
   copyTxt: async el => { try { await navigator.clipboard.writeText(el.dataset.t); toast('Copié ✓'); } catch (e) { toast(el.dataset.t); } },
 });
@@ -179,6 +186,12 @@ Object.assign(A, {
   if (NATIVE && window.Capacitor.nativeCallback) {
     try { window.Capacitor.nativeCallback('App', 'addListener', { eventName: 'appUrlOpen' }, data => { if (data && data.url) { if (data.url.startsWith(SP_REDIRECT_NATIVE)) spHandleRedirect(data.url); else openLink(data.url); } }); } catch (e) {}
     const l = await nat('App', 'getLaunchUrl'); if (l && l.url && !sessionStorage.getItem('lien')) { sessionStorage.setItem('lien', '1'); if (l.url.startsWith(SP_REDIRECT_NATIVE)) spHandleRedirect(l.url); else openLink(l.url); }
+  }
+  if (musicNat) {
+    window.Capacitor.nativeCallback('Music', 'addListener', { eventName: 'music' }, musicGot);
+    // connexion faite avec l'ancienne version : la partie iPhone la reprend
+    const old = S.spotify, st = old && old.refresh ? await nat('Music', 'adopt', { refresh: old.refresh, client: spId() }) : await nat('Music', 'state');
+    if (st) { if (old || (S.music || null) !== (st.source || null)) { S.spotify = null; S.music = st.source || null; save(); render(); } musicGot(st); }
   }
   if (S.spotify) spPoll(true);
   setInterval(() => { if (S.spotify && document.querySelector('[data-music]')) spPoll(); }, 5000);

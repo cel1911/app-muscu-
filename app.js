@@ -815,7 +815,7 @@ function viewWorkout(w, mode) {
   if (!isActive) h += `<div class="grid2" style="margin-top:12px"><label class="field"><span>Début</span><input type="datetime-local" data-in="wkStart" value="${toLocalInput(w.start)}"/></label><label class="field"><span>Durée (min)</span><input inputmode="numeric" data-in="wkDur" value="${Math.round(((w.end || w.start) - w.start) / 60000)}"/></label></div>`;
   h += `</div>`;
   if (isActive && !S.tips.wk) h += `<div class="card flat tipcard"><p><b>👋 Comment ça marche</b></p><ol><li>Écris le <b>poids</b> et le nombre de <b>reps</b> (les chiffres grisés sont pré-remplis : touche directement ✓ s'ils te vont).</li><li>Touche <b>✓</b> quand la série est finie : le chrono de repos démarre.</li><li>Le <b>💡</b> te dit quoi viser pour progresser. Touche <b>Terminer</b> à la fin.</li></ol><button class="btn sm primary" data-a="tipOk" data-k="wk">Compris</button></div>`;
-  if (isActive && S.spotify) h += `<div class="card np-wrap" data-music="mini">${typeof musicCardHTML === 'function' ? musicCardHTML(true) : ''}</div>`;
+  if (isActive && musicSrc()) h += `<div class="card np-wrap" data-music="mini">${typeof musicCardHTML === 'function' ? musicCardHTML(true) : ''}</div>`;
   if (!w.entries.length) h += `<div class="empty"><div class="big">🏋️</div>Ajoute ton premier exercice.</div>`;
   if (isActive) h += warmCard(w);
   h += w.entries.map(e => entryBlock(w, e)).join('');
@@ -1040,7 +1040,7 @@ function viewMore() {
   h += `<h2>Appli</h2><div class="list">
     <button class="item chev" data-a="go" data-p="library"><span class="ico">${ic('book')}</span><span class="grow">Bibliothèque d'exercices</span><span class="small dim">${S.exercises.length}</span></button>
     <button class="item chev" data-a="editWidgets"><span class="ico">${ic('grid')}</span><span class="grow">Widgets de l'accueil</span></button>
-    <button class="item chev" data-a="go" data-p="music"><span class="ico gr">${ic('music')}</span><span class="grow">Musique (Spotify)</span><span class="small dim">${S.spotify ? 'Connecté' : ''}</span></button>
+    <button class="item chev" data-a="go" data-p="music"><span class="ico gr">${ic('music')}</span><span class="grow">Musique</span><span class="small dim">${SRC_NAME[musicSrc()] || ''}</span></button>
     ${NATIVE ? `<button class="item chev" data-a="widgetHelp"><span class="ico v">${ic('home')}</span><span class="grow">Widgets de l'iPhone</span></button>` : ''}
     <button class="item chev" data-a="go" data-p="settings"><span class="ico">${ic('gear')}</span><span class="grow">Réglages</span></button>
     <button class="item chev" data-a="go" data-p="data"><span class="ico">${ic('data')}</span><span class="grow">Sauvegarde & données</span></button></div>

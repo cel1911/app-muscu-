@@ -252,3 +252,35 @@ struct DashView: View {
         }
     }
 }
+
+// MARK: Musique dans la Dynamic Island
+
+struct Cover: View {
+    let song: Song
+    let round: Bool
+    var body: some View {
+        GeometryReader { g in
+            let shape = RoundedRectangle(cornerRadius: round ? g.size.width / 2 : g.size.width * 0.24, style: .continuous)
+            if let d = song.cover, let pic = UIImage(data: d) { Image(uiImage: pic).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipShape(shape) }
+            else { shape.fill(.white.opacity(0.18)).overlay(Image(systemName: "music.note").font(.system(size: g.size.width * 0.45, weight: .bold)).foregroundStyle(.white)) }
+        }
+    }
+}
+struct MusicRow: View {
+    let song: Song
+    var body: some View {
+        HStack(spacing: 10) {
+            Cover(song: song, round: false).frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(song.title).font(.system(size: 14, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                Text(song.artist).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            button("prev", "backward.fill", 15, "Précédent"); button("toggle", song.playing ? "pause.fill" : "play.fill", 20, song.playing ? "Pause" : "Lecture"); button("next", "forward.fill", 15, "Suivant")
+        }
+    }
+    private func button(_ action: String, _ icon: String, _ size: CGFloat, _ label: String) -> some View {
+        Button(intent: MusicIntent(action)) { Image(systemName: icon).font(.system(size: size, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 36).contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
