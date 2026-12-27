@@ -3,7 +3,7 @@
 const KEY = 'muscu.v1';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, warm: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8, island: true, mode: 'salle' };
-const WIDGET_IDS = ['today', 'rank', 'stats3', 'week', 'music', 'recent', 'records', 'recovery', 'water', 'gym', 'weight', 'calories', 'volume', 'streak', 'quote'];
+const WIDGET_IDS = ['today', 'rank', 'potes', 'stats3', 'week', 'music', 'recent', 'records', 'recovery', 'water', 'gym', 'weight', 'calories', 'volume', 'streak', 'quote'];
 
 function freshState() {
   const exercises = DEFAULT_EXERCISES.map(([name, muscle, equip, kind]) => ({ id: uid(), name, muscle, equip, kind: kind || 'w' }));
@@ -20,7 +20,7 @@ function migrate() {
   S.profile = S.profile || {}; S.gyms = S.gyms || []; S.water = S.water || {}; S.measures = S.measures || []; S.rank = S.rank || { ex: null, tests: {} }; S.body = S.body || [];
   if (!S.bag) S.bag = DEFAULT_BAG.map(l => ({ id: uid(), label: l, done: false }));
   if (!S.widgets) S.widgets = WIDGET_IDS.map(id => ({ id, on: true }));
-  WIDGET_IDS.forEach(id => { if (!S.widgets.find(w => w.id === id)) S.widgets.splice(id === 'rank' ? 1 : S.widgets.length, 0, { id, on: true }); });
+  WIDGET_IDS.forEach(id => { if (!S.widgets.find(w => w.id === id)) S.widgets.splice(id === 'rank' ? 1 : id === 'potes' ? S.widgets.findIndex(w => w.id === 'rank') + 1 : S.widgets.length, 0, { id, on: true }); });
   const names = new Set(S.exercises.map(e => e.name));
   DEFAULT_EXERCISES.forEach(([name, muscle, equip, kind]) => { if (!names.has(name)) S.exercises.push({ id: uid(), name, muscle, equip, kind: kind || 'w' }); });
   S.tips = S.tips || {};
@@ -40,7 +40,7 @@ function migrate() {
   }
   S.v = 5;
 }
-const save = () => { if (typeof liveSync === 'function') liveSync(); if (typeof vaultSave === 'function' && document.readyState !== 'loading') vaultSave(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
+const save = () => { if (typeof liveSync === 'function') liveSync(); if (typeof vaultSave === 'function' && document.readyState !== 'loading') vaultSave(); if (S.potes && typeof potesSync === 'function' && document.readyState !== 'loading') potesSync(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage plein !'); } };
 save();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -398,6 +398,7 @@ function startCard() {
 const HERO_ART = `<span>${ic('weights')}</span><span></span><span></span>`;
 const WIDGETS = {
   rank: { label: 'Mon rang', render: () => rankWidget() },
+  potes: { label: 'Classement entre potes', render: () => window.potesWidget ? potesWidget() : '' },
   today: { label: 'Prochaine séance', render() {
     const tp = nextPlan();
     const art = `<div class="hero-art">${HERO_ART}</div>`;
@@ -1030,7 +1031,7 @@ function viewMore() {
   let h = topbar('Profil');
   h += `<button class="card row" style="width:100%;text-align:left;gap:14px" data-a="go" data-p="profile"><span class="avatar" style="width:54px;height:54px;font-size:22px">${p.name ? esc(p.name[0].toUpperCase()) : ic('user')}</span>
     <div class="grow"><h3>${esc(p.name || 'Mon profil')}</h3><p class="small muted">${p.goal ? GOALS[p.goal].em + ' ' + GOALS[p.goal].label : 'Renseigne ton profil'}${m ? ' · ' + fmtN(m.kcal, 0) + ' kcal/j' : ''}</p></div><span class="chev"></span></button>`;
-  h += `<div style="margin-top:12px">${rankWidget()}</div>`;
+  h += `<div style="margin-top:12px">${rankWidget()}</div><div style="margin-top:12px">${potesWidget()}</div>`;
   h += `<h2>Salles de sport</h2><div class="list">${S.gyms.map(g => { const st = gymStatus(g); return `<button class="item chev" data-a="openGym" data-id="${g.id}"><span class="ico v">${ic('pin')}</span><div class="grow"><p class="ell" style="font-weight:600">${esc(g.name)}${g.fav ? ' ⭐' : ''}</p><p class="tiny ${st ? '' : 'muted'}" style="${st ? `color:${st.open ? 'var(--green)' : 'var(--red)'}` : ''}">${st ? st.txt : esc(g.address || 'Pas d\'horaires')}</p></div></button>`; }).join('')}
     <button class="item" data-a="newGym"><span class="ico">${ic('plus')}</span><span class="grow">Ajouter une salle</span></button>
     <button class="item" data-a="findGym"><span class="ico b">${ic('map')}</span><span class="grow">Trouver une salle près de moi</span></button></div>`;
@@ -1043,7 +1044,7 @@ function viewMore() {
     ${NATIVE ? `<button class="item chev" data-a="widgetHelp"><span class="ico v">${ic('home')}</span><span class="grow">Widgets de l'iPhone</span></button>` : ''}
     <button class="item chev" data-a="go" data-p="settings"><span class="ico">${ic('gear')}</span><span class="grow">Réglages</span></button>
     <button class="item chev" data-a="go" data-p="data"><span class="ico">${ic('data')}</span><span class="grow">Sauvegarde & données</span></button></div>
-    <p class="tiny dim center" style="margin-top:24px">Tes données restent sur cet iPhone.</p>`;
+    <p class="tiny dim center" style="margin-top:24px">${S.potes ? 'Tes séances restent sur cet iPhone. Seul ton profil de classement est partagé avec ton groupe.' : 'Tes données restent sur cet iPhone.'}</p>`;
   return h;
 }
 function viewProfile() {
@@ -1222,7 +1223,7 @@ function render() {
       gym: () => { const g = gymById(p.id); return g ? viewGym(g) : null; },
       exercise: () => viewExercise(ex(p.id)), wizard: () => ui.wz ? viewWizard() : null, ready: () => S.program ? viewReady() : null,
       music: () => viewMusic(), library: viewLibrary, calc1rm: viewCalc1rm, plates: viewPlates, timer: viewTimer, macros: viewMacros, bag: viewBag, interval: viewInterval,
-      profile: viewProfile, settings: viewSettings, ranks: viewRanks, data: viewData,
+      profile: viewProfile, settings: viewSettings, ranks: viewRanks, potes: () => viewPotes(), pote: () => viewPote(p.id), data: viewData,
     };
     h = views[p.type] ? views[p.type]() : null;
     if (h == null) { R.stack.pop(); return render(); }
@@ -1782,7 +1783,7 @@ const A = {
   warmSets: el => { const w = S.active, e = w.entries.find(x => x.id === el.dataset.e); if (e && addWarmup(e)) warmDone(+el.dataset.i); },
   freeRest: el => { unlockAudio(); startRest(+el.dataset.s); },
 
-  export: () => shareFile(`muscu-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ ...S, spotify: undefined }), 'application/json'),
+  export: () => shareFile(`muscu-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ ...S, spotify: undefined, potes: undefined }), 'application/json'),
   exportCsv: () => {
     const rows = [['date', 'seance', 'lieu', 'exercice', 'muscle', 'serie', 'type', 'poids', 'reps', 'e1rm']];
     for (const w of sortedWorkouts().reverse()) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([new Date(w.start).toISOString(), w.name, locLabel(w).replace(/^\S+ /, ''), ex(e.exId).name, ex(e.exId).muscle, i + 1, s.t || 'N', s.w, s.r, fmtN(e1rm(num(s.w), num(s.r)), 1)]));
@@ -1794,12 +1795,12 @@ const A = {
       try {
         const d = JSON.parse(await inp.files[0].text());
         if (!d.exercises || !d.workouts) throw new Error();
-        confirmSheet('Importer cette sauvegarde ?', `${d.workouts.length} séances, ${d.exercises.length} exercices. Tes données actuelles seront remplacées.`, 'Importer', () => { S = d; migrate(); if (S.program || S.workouts.length) S.onboarded = true; save(); ui.wz = null; R = { tab: 'home', stack: [] }; render(); toast('Sauvegarde importée ✓'); });
+        confirmSheet('Importer cette sauvegarde ?', `${d.workouts.length} séances, ${d.exercises.length} exercices. Tes données actuelles seront remplacées.`, 'Importer', () => { d.potes = S.potes; S = d; migrate(); if (S.program || S.workouts.length) S.onboarded = true; save(); ui.wz = null; R = { tab: 'home', stack: [] }; render(); toast('Sauvegarde importée ✓'); });
       } catch (e) { toast('Fichier invalide'); }
     };
     inp.click();
   },
-  reset: () => confirmSheet('Tout effacer ?', 'Séances, programme, routines, pesées, salles et exercices perso seront supprimés définitivement.', 'Tout effacer', () => { nat('Vault', 'clear'); S = freshState(); migrate(); stopRest(); save(); R = { tab: 'home', stack: [] }; ui.focus = false; render(); }),
+  reset: () => confirmSheet('Tout effacer ?', 'Séances, programme, routines, pesées, salles et exercices perso seront supprimés définitivement.', 'Tout effacer', () => { nat('Vault', 'clear'); if (S.potes) { potesCall('quitter', { p_cle: S.potes.cle }).catch(() => {}); potes.g = null; potes.sent = ''; potesKeep(); } S = freshState(); migrate(); stopRest(); save(); R = { tab: 'home', stack: [] }; ui.focus = false; render(); }),
 };
 
 /* ================= Events ================= */

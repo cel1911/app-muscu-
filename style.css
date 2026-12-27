@@ -808,3 +808,14 @@ body.kb .sheet-body { padding-bottom: 16px; }
 .lifted { margin: 6px 0 18px; padding: 20px 16px; }
 .lifted-n { font-size: 26px; font-weight: 700; line-height: 1.1; margin: 6px 0; } .lifted-n b { font-family: var(--round); font-size: 56px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .lifted-d { margin-top: 6px; font-weight: 600; } .lifted-d.up { color: var(--green); }
+.potes-mini { display: flex; flex: none; } .potes-mini .rank-badge + .rank-badge { margin-left: -12px; }
+.potes-fan { display: flex; align-items: center; justify-content: center; } .potes-fan .rank-badge:first-child { margin-right: -14px; } .potes-fan .rank-badge:last-child { margin-left: -14px; } .potes-fan .rank-badge:nth-child(2) { z-index: 1; }
+.podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 8px; align-items: end; margin: 34px 0 16px; }
+.pod { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; color: var(--fg); }
+.pod b { max-width: 100%; margin-top: 6px; font-size: 15px; } .pod small { font-size: 12px; color: var(--fg2); }
+.pod i { width: 100%; margin-top: 8px; border-radius: 18px 18px 8px 8px; font: 800 28px var(--round); display: grid; place-items: center; background: linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .04)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+.p1 i { height: 96px; color: #ffd76a; background: linear-gradient(rgba(255, 205, 80, .38), rgba(255, 205, 80, .05)); } .p2 i { height: 66px; color: #dfe6ee; } .p3 i { height: 48px; color: #e0a273; background: linear-gradient(rgba(205, 127, 70, .34), rgba(205, 127, 70, .05)); }
+.pod-crown { position: absolute; top: -26px; font-size: 24px; z-index: 1; }
+.pos { width: 24px; text-align: center; color: var(--fg2); }
+.potes-code { font: 800 36px var(--round); letter-spacing: .08em; }
+.pote-ex { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; } .pote-ex b { font-size: 15px; } .pote-ex p { margin-top: 3px; }
