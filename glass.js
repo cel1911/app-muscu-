@@ -13,6 +13,7 @@ function liveState() {
     st.exercise = x.name;
     st.detail = `Série ${i + 1}/${cur.sets.length}` + (reps ? ' · ' + (x.kind === 't' ? fmtSec(reps) : (kg ? `${fmtN(kg)} ${U()} × ` : '') + reps + (kg ? '' : ' reps')) : '');
   }
+  if (warmOpen(w)) { const s = w.warm.steps[rest && rest.warm] || w.warm.steps.find(x => !x.done); st.next = st.exercise; st.exercise = s.t; st.detail = 'Échauffement'; }
   if (w.pausedAt) st.pausedAt = wkElapsed(w);
   else if (rest) { st.restEnd = rest.end; st.restStart = rest.end - rest.total * 1000; }
   return st;

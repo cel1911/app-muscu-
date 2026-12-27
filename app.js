@@ -2,7 +2,7 @@
 /* ================= Store ================= */
 const KEY = 'muscu.v1';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8, island: true, mode: 'salle' };
+const DEFAULT_SETTINGS = { unit: 'kg', rest: 90, autoRest: true, sound: true, warm: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'dark', wake: true, weekGoal: 4, autoGym: true, waterGoal: 8, island: true, mode: 'salle' };
 const WIDGET_IDS = ['today', 'stats3', 'week', 'music', 'recent', 'records', 'recovery', 'water', 'gym', 'weight', 'calories', 'volume', 'streak', 'quote'];
 
 function freshState() {
@@ -87,7 +87,7 @@ nat('Keyboard', 'setAccessoryBarVisible', { isVisible: true });
 function scheduleRestNotif(end) {
   if (!NATIVE) return;
   if (S.settings.sound) nat('RestSound', 'start', { at: end }); // sonnerie de l'iPhone, même écran verrouillé
-  const go = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] }).then(() => nat('LocalNotifications', 'schedule', { notifications: [{ id: 1, title: 'Repos terminé 💪', body: 'C\'est reparti pour ta série suivante !', schedule: { at: new Date(end).toISOString(), allowWhileIdle: true }, ...(S.settings.sound ? { sound: 'repos.wav' } : {}) }] }));
+  const go = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] }).then(() => nat('LocalNotifications', 'schedule', { notifications: [{ id: 1, ...(rest && rest.warm != null ? { title: 'Étape terminée 🔥', body: 'Continue ton échauffement.' } : { title: 'Repos terminé 💪', body: 'C\'est reparti pour ta série suivante !' }), schedule: { at: new Date(end).toISOString(), allowWhileIdle: true }, ...(S.settings.sound ? { sound: 'repos.wav' } : {}) }] }));
   if (!notifAsked) { notifAsked = true; nat('LocalNotifications', 'requestPermissions').then(go); } else go();
 }
 const cancelRestNotif = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] });
@@ -801,6 +801,7 @@ function viewWorkout(w, mode) {
   if (isActive && !S.tips.wk) h += `<div class="card flat tipcard"><p><b>👋 Comment ça marche</b></p><ol><li>Écris le <b>poids</b> et le nombre de <b>reps</b> (les chiffres grisés sont pré-remplis : touche directement ✓ s'ils te vont).</li><li>Touche <b>✓</b> quand la série est finie : le chrono de repos démarre.</li><li>Le <b>💡</b> te dit quoi viser pour progresser. Touche <b>Terminer</b> à la fin.</li></ol><button class="btn sm primary" data-a="tipOk" data-k="wk">Compris</button></div>`;
   if (isActive && S.spotify) h += `<div class="card np-wrap" data-music="mini">${typeof musicCardHTML === 'function' ? musicCardHTML(true) : ''}</div>`;
   if (!w.entries.length) h += `<div class="empty"><div class="big">🏋️</div>Ajoute ton premier exercice.</div>`;
+  if (isActive) h += warmCard(w);
   h += w.entries.map(e => entryBlock(w, e)).join('');
   h += `<div style="margin-top:20px" class="stack"><button class="btn" data-a="wkAddEx">${ic('plus')} Ajouter un exercice</button>
     <textarea data-in="wkNote" placeholder="Notes de séance (ressenti, énergie, sommeil…)">${esc(w.note || '')}</textarea>
@@ -1050,7 +1051,7 @@ function viewSettings() {
     <label class="field"><span>Objectif séances/sem.</span><input inputmode="numeric" data-in="setting:weekGoal" value="${S.settings.weekGoal}"/></label></div>
     <div class="grid2"><label class="field"><span>Barre (${U()})</span><input inputmode="decimal" data-in="setting:bar" value="${S.settings.bar}"/></label>
     <label class="field"><span>Verres d'eau / jour</span><input inputmode="numeric" data-in="setting:waterGoal" value="${S.settings.waterGoal}"/></label></div></div>`;
-  h += `<div class="list" style="margin-top:14px">${[['autoRest', 'Lancer le repos après chaque série'], ['sound', 'Son à la fin du repos'], ['wake', "Garder l'écran allumé en séance"], ['autoGym', 'Détecter ma salle automatiquement'], ...(NATIVE ? [['island', 'Séance dans la Dynamic Island']] : [])].map(([k, l]) => `<button class="item" data-a="toggle" data-k="${k}"><span class="grow">${l}</span>${toggleHTML(S.settings[k])}</button>${k === 'sound' && S.settings.sound ? `<button class="item" data-a="testSound"><span class="grow">Écouter la sonnerie</span><span class="muted">▶</span></button>` : ''}`).join('')}</div>`;
+  h += `<div class="list" style="margin-top:14px">${[['autoRest', 'Lancer le repos après chaque série'], ['sound', 'Son à la fin du repos'], ['warm', 'Échauffement au début (salle)'], ['wake', "Garder l'écran allumé en séance"], ['autoGym', 'Détecter ma salle automatiquement'], ...(NATIVE ? [['island', 'Séance dans la Dynamic Island']] : [])].map(([k, l]) => `<button class="item" data-a="toggle" data-k="${k}"><span class="grow">${l}</span>${toggleHTML(S.settings[k])}</button>${k === 'sound' && S.settings.sound ? `<button class="item" data-a="testSound"><span class="grow">Écouter la sonnerie</span><span class="muted">▶</span></button>` : ''}`).join('')}</div>`;
   h += `<p class="tiny dim" style="margin:10px 4px">${NATIVE ? 'La sonnerie passe dans tes écouteurs s\'ils sont branchés, sinon par le haut-parleur, même en silencieux. Son volume suit celui de ta musique. ' : ''}La détection de salle utilise ta position (avec ton accord) au démarrage d'une séance, pour la comparer aux salles enregistrées. Rien n'est envoyé nulle part.</p>`;
   if (window.majRow) h += majCard() + majRow();
   return h;
@@ -1226,7 +1227,7 @@ function render() {
 let rest = null;
 try { rest = JSON.parse(localStorage.getItem(KEY + '.rest')); } catch (e) {}
 let restDoneAt = 0;
-function startRest(sec) { if (!sec || sec <= 0) return; rest = { end: Date.now() + sec * 1000, total: sec }; restDoneAt = 0; localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); liveSync(); }
+function startRest(sec, warm) { if (!sec || sec <= 0) return; rest = { end: Date.now() + sec * 1000, total: sec, ...(warm == null ? {} : { warm }) }; restDoneAt = 0; localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); liveSync(); }
 function stopRest() { nat('RestSound', 'stop'); if (rest && rest.end > Date.now()) cancelRestNotif(); rest = null; localStorage.removeItem(KEY + '.rest'); renderRest(); liveSync(); }
 function renderRest() {
   const el = $('#rest');
@@ -1234,9 +1235,9 @@ function renderRest() {
   if (!rest) { el.innerHTML = ''; return; }
   const left = (rest.end - Date.now()) / 1000;
   if (left <= 0) {
-    if (!restDoneAt) { restDoneAt = Date.now(); if (left > -3) restBell(); }
+    if (!restDoneAt) { restDoneAt = Date.now(); if (left > -3) restBell(); if (rest.warm != null) warmDone(rest.warm); }
     if (Date.now() - restDoneAt > 4000) { stopRest(); return; }
-    if (!el.querySelector('.over')) el.innerHTML = `<div class="restbar over"><span class="t">C'est reparti 💪</span><button data-a="restSkip">OK</button></div>`;
+    if (!el.querySelector('.over')) el.innerHTML = `<div class="restbar over"><span class="t">${rest.warm != null ? 'Étape finie 🔥' : 'C\'est reparti 💪'}</span><button data-a="restSkip">OK</button></div>`;
     return;
   }
   const pct = (1 - left / rest.total) * 100;
@@ -1348,6 +1349,7 @@ function startWorkout(name, entries, routine, street = false) {
   if (S.active) { toast('Une séance est déjà en cours'); ui.focus = true; render(); return; }
   unlockAudio();
   S.active = { id: uid(), name, routineId: routine ? routine.id : null, start: Date.now(), entries, note: '', mode: street ? 'street' : 'salle', bw: lastWeight() || null, gymId: placeFor(routine, street) };
+  S.active.warm = warmPlan(S.active);
   save(); ui.focus = true; R.stack = []; render(); updateWake(); window.scrollTo(0, 0);
   autoDetectGym();
 }
@@ -1364,6 +1366,7 @@ function autoDetectGym() {
 function finishWorkout() {
   const w = S.active;
   if (!w.entries.some(e => e.sets.some(s => s.done))) return confirmSheet('Séance vide', 'Aucune série validée. Supprimer la séance ?', 'Supprimer', () => { S.active = null; ui.focus = false; stopRest(); save(); render(); updateWake(); });
+  delete w.warm;
   w.entries.forEach(e => e.sets = e.sets.filter(s => s.done));
   w.entries = w.entries.filter(e => e.sets.length);
   if (w.pausedAt) { w.pausedTotal = (w.pausedTotal || 0) + Date.now() - w.pausedAt; w.pausedAt = null; }
@@ -1398,11 +1401,46 @@ function addWarmup(e) {
   const first = e.sets.find(s => s.t !== 'W');
   const base = first ? (num(first.w) || num(first.phw)) : NaN;
   if (!base) return toast('Indique d\'abord ta charge de travail');
-  const bar = S.settings.bar, r = v => Math.max(bar, Math.round(v / 2.5) * 2.5);
-  const ws = base > bar * 2 ? [[bar, 10], [r(base * 0.5), 8], [r(base * 0.7), 5], [r(base * 0.85), 3]] : [[r(base * 0.5), 10], [r(base * 0.75), 5]];
+  const bar = ex(e.exId).equip === 'Barre' ? S.settings.bar : 0, r = v => Math.max(bar || 1, base < 20 ? Math.round(v) : Math.round(v / 2.5) * 2.5);
+  const ws = bar && base > bar * 2 ? [[bar, 10], [r(base * 0.5), 8], [r(base * 0.7), 5], [r(base * 0.85), 3]] : [[r(base * 0.5), 10], [r(base * 0.75), 5]];
   const uniq = ws.filter((x, i) => x[0] < base && (i === 0 || x[0] !== ws[i - 1][0]));
+  if (!uniq.length) { toast('Charge légère : pas besoin de séries d\'échauffement'); return true; }
   e.sets.unshift(...uniq.map(([w, reps]) => ({ w: String(w), r: String(reps), done: false, t: 'W' })));
   save(); render(); toast(`${plural(uniq.length, 'série')} d'échauffement ajoutée${uniq.length > 1 ? 's' : ''}`);
+  return true;
+}
+/* Échauffement au début d'une séance à la salle : cardio léger, mobilité des muscles du jour, puis séries légères */
+const WARM_MOVES = {
+  bas: [['Balancements de jambes', '10 par jambe, d\'avant en arrière puis de côté', '🦵'], ['Squats sans poids', '15 reps, lentement', '🏋️'], ['Pont fessier au sol', '12 reps, serre 1 s en haut', '🍑']],
+  pousse: [['Cercles de bras', '10 dans chaque sens', '🙆'], ['Rotations d\'épaules', '12 par bras, avec un élastique ou sans rien', '🔄'], ['Pompes faciles', '10 reps, sur les genoux ou mains surélevées', '💪']],
+  tire: [['Cercles de bras', '10 dans chaque sens', '🙆'], ['Chat-vache', '8 reps à quatre pattes, dos rond puis creux', '🐈'], ['Omoplates serrées', '12 reps, bras tendus devant puis tire les coudes', '🔙']],
+};
+function warmPlan(w) {
+  if (S.settings.warm === false || w.mode === 'street') return null;
+  const zone = m => ['Quadriceps', 'Ischios', 'Fessiers', 'Mollets'].includes(m) ? 'bas' : ['Pectoraux', 'Épaules', 'Triceps'].includes(m) ? 'pousse' : ['Dos', 'Biceps', 'Avant-bras'].includes(m) ? 'tire' : null;
+  const n = {}; for (const e of w.entries) { const z = zone(ex(e.exId).muscle); if (z) n[z] = (n[z] || 0) + 1; }
+  const zones = Object.keys(n).sort((a, b) => n[b] - n[a]); if (!zones.length) return null; // séance cardio ou mobilité
+  const cardio = w.gymId === 'home' ? ['Marche active sur place', 'Monte les genoux de plus en plus haut', null, 180] : zones[0] === 'bas' ? ['Vélo', 'Tranquille : tu dois pouvoir parler', 'Vélo', 300] : ['Rameur', 'Tranquille, ou vélo elliptique', 'Rameur', 300];
+  const seen = new Set(), moves = [];
+  for (let i = 0; i < 3; i++) for (const z of zones) { const m = WARM_MOVES[z][i]; if (moves.length < 4 && !seen.has(m[0])) { seen.add(m[0]); moves.push(m); } }
+  const steps = [{ t: cardio[0], d: cardio[1], img: cardio[2], em: '🔥', sec: cardio[3] }, ...moves.map(([t, d, em]) => ({ t, d, em }))];
+  const heavy = w.entries.find(e => ex(e.exId).kind === 'w' && zone(ex(e.exId).muscle));
+  if (heavy) steps.push({ t: 'Séries légères', e: heavy.id, em: '📈' });
+  return { steps };
+}
+const warmOpen = w => w && w.warm && !w.warm.hide && w.warm.steps.some(s => !s.done) && !w.entries.some(e => e.sets.some(s => s.done && s.t !== 'W'));
+function warmDone(k) { const m = S.active && S.active.warm; if (!m || !m.steps[k]) return; m.steps[k].done = true; save(); if (!kbField()) render(); }
+function warmCard(w) {
+  const m = w.warm; if (!m) return '';
+  const n = m.steps.filter(s => s.done).length, all = n === m.steps.length;
+  if (!warmOpen(w)) return w.entries.some(e => e.sets.some(s => s.done && s.t !== 'W')) ? '' : `<div class="card flat warm-min"><span>${all ? '🔥 Échauffement terminé, à toi de jouer' : 'Échauffement passé'}</span>${all ? '' : '<button class="link small" data-a="warmHide">Afficher</button>'}</div>`;
+  return `<div class="card warm"><div class="row between"><div><p class="eyebrow">Avant de commencer</p><h3 style="margin-top:4px">🔥 Échauffement</h3></div><button class="btn sm" data-a="warmHide">Passer</button></div>
+    <div class="track" style="margin:12px 0 4px"><div class="fill" style="width:${n / m.steps.length * 100}%"></div></div>
+    ${m.steps.map((s, i) => { const e = s.e && w.entries.find(x => x.id === s.e), x = e ? ex(e.exId) : s.img && exByName(s.img); if (s.e && !e) return '';
+      const known = e && e.sets.some(q => num(q.w) || num(q.phw)), on = rest && rest.warm === i && rest.end > Date.now();
+      return `<div class="warm-step ${s.done ? 'done' : ''}"><button class="cb ${s.done ? 'on' : ''}" data-a="warmTick" data-i="${i}" aria-label="${esc(s.t)} : fait">${s.done ? ic('check') : ''}</button>${x ? `<button data-a="viewImg" data-id="${x.id}" aria-label="Voir le mouvement">${exThumb(x, 44)}</button>` : `<span class="thumb warm-em">${s.em}</span>`}
+        <div class="grow"><b>${esc(s.t)}</b><p class="tiny muted">${e ? `${esc(x.name)} : ${known ? 'quelques reps en montant doucement' : '10 reps très léger, puis 5 un peu plus lourd'}` : esc(s.d)}</p></div>
+        ${s.done ? '' : s.sec ? `<button class="btn sm ${on ? '' : 'primary'}" data-a="warmGo" data-i="${i}" ${on ? 'disabled' : ''}>${on ? 'En cours' : `▶ ${s.sec / 60} min`}</button>` : known ? `<button class="btn sm" data-a="warmSets" data-e="${e.id}" data-i="${i}">Ajouter</button>` : ''}</div>`; }).join('')}</div>`;
 }
 
 /* ================= Actions ================= */
@@ -1440,6 +1478,8 @@ const A = {
     if (w.entries.some(e => e.sets.some(s => s.done))) return toast('Séance déjà entamée : remplace un exercice avec le menu ⋯');
     const st = w.mode !== 'street';
     Object.assign(w, { mode: st ? 'street' : 'salle', name: modeName(r, st), entries: entriesFromRoutine(r, st), gymId: placeFor(r, st) });
+    if (rest && rest.warm != null) stopRest();
+    w.warm = warmPlan(w);
     S.settings.mode = w.mode; save(); render(); toast(st ? 'Au poids du corps 🤸' : 'Avec poids 🏋️');
   },
   newRoutine: () => { ui.rstreet = false; const r = { id: uid(), name: 'Nouvelle séance', items: [], loc: 'gym' }; S.routines.push(r); save(); go({ type: 'routine', id: r.id }); },
@@ -1579,11 +1619,11 @@ const A = {
     const w = S.active; if (!w) return;
     if (w.pausedAt) {
       w.pausedTotal = (w.pausedTotal || 0) + Date.now() - w.pausedAt; w.pausedAt = null;
-      if (w.restLeft) { startRest(w.restLeft); rest.total = w.restTotal || w.restLeft; w.restLeft = null; }
+      if (w.restLeft) { startRest(w.restLeft, w.restWarm); rest.total = w.restTotal || w.restLeft; w.restLeft = null; }
       toast('C\'est reparti 💪');
     } else {
       w.pausedAt = Date.now();
-      if (rest && rest.end > Date.now()) { w.restLeft = Math.ceil((rest.end - Date.now()) / 1000); w.restTotal = rest.total; } else w.restLeft = null;
+      if (rest && rest.end > Date.now()) { w.restLeft = Math.ceil((rest.end - Date.now()) / 1000); w.restTotal = rest.total; w.restWarm = rest.warm; } else w.restLeft = null;
       stopRest(); toast('Séance en pause ⏸');
     }
     haptic('LIGHT'); save(); render(); updateWake();
@@ -1695,7 +1735,11 @@ const A = {
   ivStop: () => { iv = null; ivRender(); updateWake(); },
 
   restAdd: el => { if (!rest) return; rest.end += +el.dataset.s * 1000; rest.total = Math.max(rest.total + +el.dataset.s, 1); localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); liveSync(); },
-  restSkip: () => stopRest(),
+  restSkip: () => { const k = rest && rest.warm; stopRest(); if (k != null) warmDone(k); },
+  warmGo: el => { const w = S.active, k = +el.dataset.i; unlockAudio(); if (w.pausedAt) A.wkPause(); startRest(w.warm.steps[k].sec, k); render(); },
+  warmTick: el => { const s = S.active.warm.steps[+el.dataset.i]; if (rest && rest.warm === +el.dataset.i) stopRest(); s.done = !s.done; haptic('LIGHT'); save(); render(); },
+  warmHide: () => { const m = S.active.warm; if (!m.hide && rest && rest.warm != null) stopRest(); m.hide = !m.hide; save(); render(); },
+  warmSets: el => { const w = S.active, e = w.entries.find(x => x.id === el.dataset.e); if (e && addWarmup(e)) warmDone(+el.dataset.i); },
   freeRest: el => { unlockAudio(); startRest(+el.dataset.s); },
 
   export: () => shareFile(`muscu-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ ...S, spotify: undefined }), 'application/json'),

@@ -781,3 +781,11 @@ body.kb .sheet-body { padding-bottom: 16px; }
 @media (max-height: 700px) { .welcome .logo { display: none; } .welcome-title { font-size: 28px; } .welcome .feat small { display: none; } }
 
 .maj-card { margin-bottom: 14px; } .maj-card .row { align-items: flex-start; gap: 14px; }
+
+/* Échauffement de début de séance */
+.warm, .warm-min { margin-top: 14px; }
+.warm-min { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--fg2); }
+.warm-step { display: flex; align-items: center; gap: 11px; padding: 9px 0; }
+.warm-step .grow { min-width: 0; } .warm-step b { font-size: 15px; } .warm-step .btn { flex: none; white-space: nowrap; }
+.warm-step.done b, .warm-step.done p { color: var(--fg3); }
+.warm-em { width: 44px; height: 44px; font-size: 20px; }
