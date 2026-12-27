@@ -56,7 +56,7 @@ L'appli iPhone compare sa version avec `maj.json` (généré à chaque publicati
 Les données sont aussi copiées dans le trousseau de l'iPhone, conservé même si l'appli est supprimée.
 
 ## Rangs
-`rank.js` classe un exercice au choix, de Bronze à Légende, avec la meilleure série (séances ou test saisi à la main). Repères dans `RANK_EX`, faits pour l'appli.
+`rank.js` classe un exercice au choix, de Bronze à Légende, avec la meilleure série (séances ou test saisi à la main). Repères dans `RANK_EX`, faits pour l'appli.  Blasons (`img/rangs`) créés avec un générateur d'images.
 
 ## Fin du repos
 `ios-native/RestSoundPlugin.swift` joue `sons/repos.wav` à la fin du repos, écran verrouillé compris : l'appli reste éveillée grâce à un son vide (mode audio en arrière-plan). La notification prend le relais si iOS a fermé l'appli.
