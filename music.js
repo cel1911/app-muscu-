@@ -8,9 +8,11 @@
 const SP_SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
 const SP_REDIRECT_NATIVE = 'fr.muscu.app://spotify';
 const SP_REDIRECT_WEB = 'https://cel1911.github.io/app-muscu-/';
-// Client ID intégré : si renseigné, la connexion se fait en un seul bouton (aucune clé à coller)
-const SP_DEFAULT_ID = '';
-const spId = () => (S.settings.spotifyId || SP_DEFAULT_ID || '').trim();
+// Client ID intégré : dans l'appli iPhone, la connexion se fait en un seul bouton (aucune clé à coller).
+// Le site web garde son propre réglage : son adresse de retour n'est pas déclarée chez Spotify.
+const SP_DEFAULT_ID = 'dcd9e444ce814b5983e821592064ae0f';
+const spId = () => (S.settings.spotifyId || (NATIVE ? SP_DEFAULT_ID : '')).trim();
+if (NATIVE && SP_DEFAULT_ID && !S.spotify && !S.music) delete S.settings.spotifyId; // une ancienne saisie ne doit pas masquer l'identifiant intégré
 const spRedirect = () => NATIVE ? SP_REDIRECT_NATIVE : location.origin + location.pathname.replace(/index\.html$/, '');
 const musicNat = NATIVE && (window.Capacitor.PluginHeaders || []).some(p => p.name === 'Music');
 const musicSrc = () => musicNat ? S.music || null : S.spotify ? 'spotify' : null; // 'spotify', 'apple' ou rien
