@@ -6,15 +6,6 @@ enum Demo {
     static func run() {
         guard #available(iOS 17.0, *) else { return }
         NSLog("DEMO ecriture directe : %@", MuscuStore.write("essai", "ok"))
-        // Pouls : retard du fil principal et des tâches de fond, pour repérer un blocage
-        DispatchQueue.global().async {
-            while true {
-                let t0 = Date()
-                DispatchQueue.main.async { let d = Date().timeIntervalSince(t0); if d > 1 { NSLog("DEMO retard principal %.1f s", d) } }
-                Task.detached { let d = Date().timeIntervalSince(t0); if d > 1 { NSLog("DEMO retard taches %.1f s", d) } }
-                Thread.sleep(forTimeInterval: 5)
-            }
-        }
         Task { @MainActor in
             for (name, playing) in [("musique", true), ("musique-pause", false)] {
                 save(name, CGSize(width: 360, height: 70), MusicRow(song: Song(title: "Titre d'essai assez long pour voir", artist: "Artiste", playing: playing, cover: UIImage(named: "cavalier.jpg")?.jpegData(compressionQuality: 0.3))), Color.black)
