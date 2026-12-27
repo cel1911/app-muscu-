@@ -4,7 +4,7 @@ require 'fileutils'
 root = File.expand_path('..', __dir__)
 app = File.join(root, 'ios/App')
 demo = ENV['DEMO'] == '1'
-FileUtils.cp(%w[MuscuActivity.swift MuscuStore.swift MuscuWidgetViews.swift LiveActivityPlugin.swift muscu.entitlements].map { |f| File.join(__dir__, f) }, File.join(app, 'App'))
+FileUtils.cp(%w[MuscuActivity.swift MuscuStore.swift MuscuWidgetViews.swift LiveActivityPlugin.swift RestSoundPlugin.swift muscu.entitlements].map { |f| File.join(__dir__, f) }, File.join(app, 'App'))
 FileUtils.cp_r(File.join(__dir__, 'MuscuLive'), app)
 
 scene = File.join(app, 'App/SceneDelegate.swift')
@@ -15,6 +15,7 @@ File.write(scene, code.sub('CAPBridgeViewController()', 'MuscuViewController()')
 plist = File.join(app, 'App/Info.plist')
 info = Xcodeproj::Plist.read_from_path(plist)
 info['NSSupportsLiveActivities'] = true
+info['UIBackgroundModes'] = ['audio'] # la sonnerie de fin de repos doit partir écran verrouillé
 Xcodeproj::Plist.write_to_path(info, plist)
 
 project = Xcodeproj::Project.open(File.join(app, 'App.xcodeproj'))
@@ -22,7 +23,7 @@ target = project.targets.find { |t| t.name == 'App' } or abort 'Cible App introu
 group = project.main_group.find_subpath('App', false) or abort 'Groupe App introuvable'
 shared = %w[MuscuActivity.swift MuscuStore.swift].map { |f| group.new_reference(f) }
 views = group.new_reference('MuscuWidgetViews.swift')
-target.add_file_references(shared + [group.new_reference('LiveActivityPlugin.swift')])
+target.add_file_references(shared + [group.new_reference('LiveActivityPlugin.swift'), group.new_reference('RestSoundPlugin.swift')])
 target.build_configurations.each { |c| c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/muscu.entitlements' }
 
 # Icône en couches (Icon Composer) : iOS 26 et suivants la rendent en Liquid Glass, y compris en mode transparent
@@ -31,6 +32,9 @@ icon = group.new_reference('AppIcon.icon')
 icon.last_known_file_type = 'folder.iconcomposer.icon'
 target.add_resources([icon])
 FileUtils.cp(File.join(root, 'icons/icon-1024.png'), File.join(app, 'App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'))
+
+FileUtils.cp(Dir[File.join(__dir__, 'sons/*.wav')], File.join(app, 'App'))
+target.add_resources(%w[repos.wav silence.wav].map { |f| group.new_reference(f) })
 
 ext = project.new_target(:app_extension, 'MuscuLive', :ios, '17.0')
 live = project.main_group.new_group('MuscuLive', 'MuscuLive')

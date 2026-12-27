@@ -86,7 +86,8 @@ document.addEventListener('mousedown', ev => { if (ev.target.closest('.wz-foot, 
 nat('Keyboard', 'setAccessoryBarVisible', { isVisible: true });
 function scheduleRestNotif(end) {
   if (!NATIVE) return;
-  const go = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] }).then(() => nat('LocalNotifications', 'schedule', { notifications: [{ id: 1, title: 'Repos terminé 💪', body: 'C\'est reparti pour ta série suivante !', schedule: { at: new Date(end).toISOString(), allowWhileIdle: true } }] }));
+  if (S.settings.sound) nat('RestSound', 'start', { at: end }); // sonnerie de l'iPhone, même écran verrouillé
+  const go = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] }).then(() => nat('LocalNotifications', 'schedule', { notifications: [{ id: 1, title: 'Repos terminé 💪', body: 'C\'est reparti pour ta série suivante !', schedule: { at: new Date(end).toISOString(), allowWhileIdle: true }, ...(S.settings.sound ? { sound: 'repos.wav' } : {}) }] }));
   if (!notifAsked) { notifAsked = true; nat('LocalNotifications', 'requestPermissions').then(go); } else go();
 }
 const cancelRestNotif = () => nat('LocalNotifications', 'cancel', { notifications: [{ id: 1 }] });
@@ -1048,8 +1049,8 @@ function viewSettings() {
     <label class="field"><span>Objectif séances/sem.</span><input inputmode="numeric" data-in="setting:weekGoal" value="${S.settings.weekGoal}"/></label></div>
     <div class="grid2"><label class="field"><span>Barre (${U()})</span><input inputmode="decimal" data-in="setting:bar" value="${S.settings.bar}"/></label>
     <label class="field"><span>Verres d'eau / jour</span><input inputmode="numeric" data-in="setting:waterGoal" value="${S.settings.waterGoal}"/></label></div></div>`;
-  h += `<div class="list" style="margin-top:14px">${[['autoRest', 'Lancer le repos après chaque série'], ['sound', 'Son à la fin du repos'], ['wake', "Garder l'écran allumé en séance"], ['autoGym', 'Détecter ma salle automatiquement'], ...(NATIVE ? [['island', 'Séance dans la Dynamic Island']] : [])].map(([k, l]) => `<button class="item" data-a="toggle" data-k="${k}"><span class="grow">${l}</span>${toggleHTML(S.settings[k])}</button>`).join('')}</div>`;
-  h += `<p class="tiny dim" style="margin:10px 4px">La détection de salle utilise ta position (avec ton accord) au démarrage d'une séance, pour la comparer aux salles enregistrées. Rien n'est envoyé nulle part.</p>`;
+  h += `<div class="list" style="margin-top:14px">${[['autoRest', 'Lancer le repos après chaque série'], ['sound', 'Son à la fin du repos'], ['wake', "Garder l'écran allumé en séance"], ['autoGym', 'Détecter ma salle automatiquement'], ...(NATIVE ? [['island', 'Séance dans la Dynamic Island']] : [])].map(([k, l]) => `<button class="item" data-a="toggle" data-k="${k}"><span class="grow">${l}</span>${toggleHTML(S.settings[k])}</button>${k === 'sound' && S.settings.sound ? `<button class="item" data-a="testSound"><span class="grow">Écouter la sonnerie</span><span class="muted">▶</span></button>` : ''}`).join('')}</div>`;
+  h += `<p class="tiny dim" style="margin:10px 4px">${NATIVE ? 'La sonnerie passe dans tes écouteurs s\'ils sont branchés, sinon par le haut-parleur, même en silencieux. Son volume suit celui de ta musique. ' : ''}La détection de salle utilise ta position (avec ton accord) au démarrage d'une séance, pour la comparer aux salles enregistrées. Rien n'est envoyé nulle part.</p>`;
   return h;
 }
 function viewData() {
@@ -1224,14 +1225,14 @@ let rest = null;
 try { rest = JSON.parse(localStorage.getItem(KEY + '.rest')); } catch (e) {}
 let restDoneAt = 0;
 function startRest(sec) { if (!sec || sec <= 0) return; rest = { end: Date.now() + sec * 1000, total: sec }; restDoneAt = 0; localStorage.setItem(KEY + '.rest', JSON.stringify(rest)); scheduleRestNotif(rest.end); renderRest(); liveSync(); }
-function stopRest() { if (rest && rest.end > Date.now()) cancelRestNotif(); rest = null; localStorage.removeItem(KEY + '.rest'); renderRest(); liveSync(); }
+function stopRest() { nat('RestSound', 'stop'); if (rest && rest.end > Date.now()) cancelRestNotif(); rest = null; localStorage.removeItem(KEY + '.rest'); renderRest(); liveSync(); }
 function renderRest() {
   const el = $('#rest');
   document.body.classList.toggle('resting', !!rest);
   if (!rest) { el.innerHTML = ''; return; }
   const left = (rest.end - Date.now()) / 1000;
   if (left <= 0) {
-    if (!restDoneAt) { restDoneAt = Date.now(); beep(); }
+    if (!restDoneAt) { restDoneAt = Date.now(); if (left > -3) restBell(); }
     if (Date.now() - restDoneAt > 4000) { stopRest(); return; }
     if (!el.querySelector('.over')) el.innerHTML = `<div class="restbar over"><span class="t">C'est reparti 💪</span><button data-a="restSkip">OK</button></div>`;
     return;
@@ -1249,6 +1250,12 @@ function tone(f, d, at = 0) {
   o.frequency.value = f; o.type = 'sine';
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
   o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + d + 0.02);
+}
+// fin du repos : sur iPhone la sonnerie est jouée par l'appli native, ailleurs par le navigateur
+function restBell() {
+  if (NATIVE) return nat('Haptics', 'notification', { type: 'SUCCESS' });
+  if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 500]);
+  for (const r of [0, 1.25]) { tone(880, 0.3, r); tone(1108.7, 0.3, r + 0.2); tone(1318.5, 0.8, r + 0.4); }
 }
 function beep() { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); nat('Haptics', 'notification', { type: 'SUCCESS' }); tone(880, 0.15); tone(880, 0.15, 0.18); tone(1320, 0.2, 0.36); }
 setInterval(() => {
@@ -1660,7 +1667,8 @@ const A = {
 
   profileSet: el => { S.profile[el.dataset.k] = el.dataset.v; save(); render(); },
   set: el => { S.settings[el.dataset.k] = el.dataset.v; save(); render(); },
-  toggle: el => { S.settings[el.dataset.k] = !S.settings[el.dataset.k]; save(); render(); updateWake(); },
+  toggle: el => { const k = el.dataset.k; S.settings[k] = !S.settings[k]; save(); render(); updateWake(); if (k === 'sound' && rest && rest.end > Date.now()) { nat('RestSound', 'stop'); scheduleRestNotif(rest.end); } },
+  testSound: () => { unlockAudio(); if (NATIVE) { nat('RestSound', 'start', { at: 0 }); setTimeout(() => { if (rest && rest.end > Date.now()) nat('RestSound', 'start', { at: rest.end }); }, 3200); } restBell(); },
 
   newGym: () => openGymSearch(),
   openGym: el => { closeSheet(true); go({ type: 'gym', id: el.dataset.id }); },
@@ -1751,5 +1759,6 @@ document.addEventListener('touchmove', ev => { if (dragY == null) return; const 
 document.addEventListener('touchend', ev => { if (dragY == null) return; const sh = $('.sheet'); const dy = ev.changedTouches[0].clientY - dragY; dragY = null; if (!sh) return; sh.style.transition = ''; if (dy > 90) { picker = null; closeSheet(); } else sh.style.transform = ''; });
 
 if ('serviceWorker' in navigator && !NATIVE && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (rest && rest.end > Date.now()) scheduleRestNotif(rest.end); // appli rouverte pendant un repos
 if (!S.onboarded && !S.active) startWizard(null, true); else render();
 updateWake();

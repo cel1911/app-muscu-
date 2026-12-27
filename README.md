@@ -50,6 +50,9 @@ Pas de jours fixes : la prochaine séance dépend de la dernière terminée. La 
 ## Style
 Verre transparent façon iOS. `lens.js` dessine l'image de fond et chaque surface de verre en WebGL (déformation au bord, liseré) ; la teinte et le flou de chaque élément se règlent en CSS avec `--gl`. Sans WebGL 2, un verre CSS plus simple prend le relais. L'icône iOS en couches est dans `ios-native/AppIcon.icon`. `--kb` (hauteur du clavier) et `--foot` (pied de page fixe) sont tenus à jour par `app.js`.
 
+## Fin du repos
+`ios-native/RestSoundPlugin.swift` joue `sons/repos.wav` à la fin du repos, écran verrouillé compris : l'appli reste éveillée grâce à un son vide (mode audio en arrière-plan). La notification prend le relais si iOS a fermé l'appli.
+
 ## Salle ou street
 Au lancement, on choisit Salle (avec poids) ou Street (poids du corps). La rotation est la même ; `buildStreet()` dans `gen.js` remplace les exercices selon le niveau et les douleurs, et chaque routine peut avoir sa version street personnalisée.
 

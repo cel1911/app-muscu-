@@ -7,6 +7,7 @@ import WidgetKit
 class MuscuViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LiveActivityPlugin())
+        bridge?.registerPluginInstance(RestSoundPlugin())
     }
 }
 
