@@ -5,8 +5,17 @@ import WidgetKit
 
 /// Contrôleur principal : enregistre le module « LiveActivity » auprès de Capacitor.
 class MuscuViewController: CAPBridgeViewController {
+    /// Démarre sur la dernière mise à jour faite dans l'appli, sinon sur la version livrée avec elle
+    override open func instanceDescriptor() -> InstanceDescriptor {
+        let descriptor = super.instanceDescriptor()
+        descriptor.appLocation = MajStore.atLaunch()
+        return descriptor
+    }
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LiveActivityPlugin())
+        bridge?.registerPluginInstance(RestSoundPlugin())
+        bridge?.registerPluginInstance(MajPlugin())
+        bridge?.registerPluginInstance(VaultPlugin())
     }
 }
 
@@ -20,6 +29,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "widgets", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeWater", returnType: CAPPluginReturnPromise)
     ]
+    public override func load() { BridgeServer.shared.onWater = { [weak self] in self?.notifyListeners("water", data: [:]) } }
     // Les appels sont traités un par un, dans l'ordre
     private var queue: Task<Void, Never>?
     private var startedFor: String?
@@ -66,16 +76,16 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Enregistre l'état pour les widgets de l'écran d'accueil et les rafraîchit
     @objc func widgets(_ call: CAPPluginCall) {
-        let channel = MuscuStore.write("etat", call.getString("json") ?? "{}")
-        WidgetCenter.shared.reloadAllTimelines()
-        call.resolve(["channel": channel])
+        let json = call.getString("json") ?? "{}", channel = MuscuStore.write("etat", json)
+        BridgeServer.shared.publish(json) // relance aussi les widgets
+        call.resolve(["channel": channel, "seen": BridgeServer.shared.seen])
     }
 
     /// Verres ajoutés depuis le widget : l'appli les reprend, puis le compteur repart de zéro
     @objc func takeWater(_ call: CAPPluginCall) {
         let taps = MuscuStore.waterTaps()
         if !taps.isEmpty { MuscuStore.setWaterTaps([:]) }
-        call.resolve(["taps": taps])
+        call.resolve(["taps": taps.merging(BridgeServer.shared.takeWater(), uniquingKeysWith: +)])
     }
 
     @objc func end(_ call: CAPPluginCall) {

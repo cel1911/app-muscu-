@@ -70,6 +70,81 @@ const AVOID = {
 const PRIO = { Pectoraux: ['chestI', 'chestFly'], Dos: ['hPull', 'vPull'], 'Épaules': ['lat', 'rear'], Bras: ['bi', 'tri'], Jambes: ['quadIso', 'ham'], Fessiers: ['glute'], Abdos: ['core'] };
 const DAY_SHORT = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
+/* ===== Ordre des exercices : jamais deux fois de suite le même mouvement ===== */
+function moveOf(x) {
+  const n = x.name.toLowerCase(), m = x.muscle, has = r => r.test(n);
+  if (m === 'Cardio') return n;
+  if (m === 'Abdos') return has(/gainage/) ? 'gainage' : has(/dead bug|roue/) ? n : has(/relev|toes/) ? 'jambes levées' : has(/crunch|twist/) ? 'crunch' : 'abdos';
+  if (has(/mollet/)) return 'mollets';
+  if (has(/leg curl|nordic/)) return 'leg curl';
+  if (has(/poignet|farmer/)) return 'avant-bras';
+  if (has(/curl/)) return 'curl';
+  if (has(/face pull|oiseau|reverse|y-raise/)) return 'arrière d\'épaule';
+  if (has(/superman|hyperext/)) return 'lombaires';
+  if (has(/[ée]l[ée]vation/)) return 'élévation';
+  if (has(/[ée]cart[ée]|pec deck/)) return 'écarté';
+  if (has(/pull-?over/)) return 'pullover';
+  if (has(/shrug/)) return 'shrug';
+  if (has(/rowing|tirage horizontal/)) return 'rowing';
+  if (has(/traction|tirage|muscle-up/)) return 'tirage vertical';
+  if (has(/leg extension|chaise/)) return 'extension jambes';
+  if (has(/extension|barre au front/)) return 'extension triceps';
+  if (has(/soulev[ée]|good morning|swing/)) return 'charnière';
+  if (has(/hip thrust|pont fessier/)) return 'pont';
+  if (has(/abducteur|kickback/)) return n;
+  if (has(/fente|bulgare|mont[ée]es|pistol/)) return 'fente';
+  if (has(/squat|presse/)) return 'squat';
+  if (has(/d[ée]velopp[ée]|press|pompe|dips|push-up/)) return m === 'Épaules' ? 'développé épaules' : 'développé';
+  return m;
+}
+// Mouvements proches : à éviter aussi à la suite, quand c'est possible
+const NEAR = [['développé', 'développé épaules', 15], ['squat', 'fente', 15], ['tirage vertical', 'rowing', 3]];
+const sameMove = (a, b) => moveOf(a) === moveOf(b);
+/* Change l'ordre le moins possible (le premier exercice et le cardio restent en place) pour séparer les mouvements identiques */
+function spreadMoves(items, getEx) {
+  const n = items.length; if (n < 3 || n > 13) return items;
+  const xs = items.map(i => getEx(i.exId)), mv = xs.map(moveOf);
+  const pair = (a, b) => mv[a] === mv[b] ? 1000 : (NEAR.find(p => p.includes(mv[a]) && p.includes(mv[b])) || [0, 0, 0])[2];
+  if (!mv.some((m, i) => i && pair(i - 1, i) >= 15)) return items;
+  // une isolation passe après les gros mouvements qui ont besoin du même muscle : triceps après les développés, biceps après les tirages
+  const wait = mv.map(m => mv.reduce((k, o, j) => k | ((m === 'extension triceps' && /^développé/.test(o)) || (m === 'curl' && /^(rowing|tirage)/.test(o)) ? 1 << j : 0), 0));
+  const early = (i, set) => { let c = 0; for (let b = wait[i] & ~set; b; b &= b - 1) c += 6; return c; };
+  const place = (i, pos) => Math.abs(i - pos) * (xs[i].muscle === 'Cardio' ? 50 : 1) + (pos === 0 && i !== 0 ? 20 : 0);
+  // meilleur ordre pour chaque ensemble d'exercices déjà placés et chaque dernier exercice
+  const N = 1 << n, cost = new Float64Array(N * n).fill(Infinity), from = new Int8Array(N * n).fill(-1);
+  for (let i = 0; i < n; i++) cost[(1 << i) * n + i] = place(i, 0) + early(i, 0);
+  for (let set = 1; set < N; set++) {
+    let pos = 0; for (let b = set; b; b &= b - 1) pos++;
+    for (let l = 0; l < n; l++) {
+      const c = cost[set * n + l]; if (c === Infinity) continue;
+      for (let i = 0; i < n; i++) {
+        if (set & (1 << i)) continue;
+        const k = (set | (1 << i)) * n + i, v = c + pair(l, i) + place(i, pos) + early(i, set);
+        if (v < cost[k]) { cost[k] = v; from[k] = l; }
+      }
+    }
+  }
+  let set = N - 1, l = 0; for (let i = 1; i < n; i++) if (cost[set * n + i] < cost[set * n + l]) l = i;
+  const out = []; while (l >= 0) { out.unshift(items[l]); const p = from[set * n + l]; set ^= 1 << l; l = p; }
+  return out;
+}
+/* Séance générée : si changer l'ordre ne suffit pas (beaucoup de pompes au poids du corps…), un exercice d'abdos vient séparer les autres */
+const FILL = ['Gainage', 'Relevés de jambes au sol', 'Dead bug', 'Crunch', 'Gainage latéral', 'Superman'];
+function noRepeat(items, getEx, lookup, { goal, lvl, avoid }) {
+  let out = spreadMoves(items, getEx);
+  for (let added = 0, k = 0; k < 6; k++) {
+    const xs = out.map(i => getEx(i.exId)), at = xs.findIndex((x, i) => i && sameMove(x, xs[i - 1]));
+    if (at < 0) break;
+    const f = FILL.map(lookup).find(x => x && !avoid.has(x.name) && !xs.some(y => sameMove(x, y))) || FILL.map(lookup).find(x => x && !avoid.has(x.name) && !xs.includes(x) && !sameMove(x, xs[at]));
+    if (!f) { if (out.length < 4) break; out = spreadMoves(out.filter((_, i) => i !== at), getEx); continue; }
+    const sc = scheme(goal, lvl, 1, f.kind), it = { exId: f.id, sets: sc.sets, reps: sc.reps, rest: sc.rest };
+    if (added || out.length > 6) { const same = xs.map((x, i) => sameMove(x, xs[at]) ? i : -1); const last = Math.max(...same); out = out.map((o, i) => i === last ? it : o); }
+    else { added++; out = [...out.slice(0, at), it, ...out.slice(at)]; }
+    out = spreadMoves(out, getEx);
+  }
+  return out;
+}
+
 /* ===== Street : version poids du corps d'une séance (parc avec barres) =====
    Par mouvement : [exercice, niveau minimum], du plus au moins souhaitable. */
 const STREET = {
@@ -117,7 +192,7 @@ function buildStreet(items, { goal, lvl, pains }, getEx, lookup) {
     const x = lookup(n); if (!x || lvl < min || avoid.has(n) || used.has(n)) continue;
     used.add(n); const sc = scheme(goal, lvl, 1, x.kind); out.push({ exId: x.id, sets: sc.sets, reps: repsFor(x, sc.reps), rest: sc.rest });
   }
-  return out;
+  return noRepeat(out, getEx, lookup, { goal, lvl, avoid });
 }
 
 function scheme(goal, lvl, iso, kind) {
@@ -161,21 +236,23 @@ function buildSession(key, loc, A, lookup) {
   const S0 = SESSIONS[key], goal = A.goal, lvl = A.lvl;
   const avoid = new Set((A.pains || []).flatMap(p => AVOID[p] || []));
   const budget = A.duration * 60 - 300; // 5 min d'échauffement
-  const items = [], used = new Set();
+  const items = [], used = new Set(), byId = new Map();
+  const look = n => { const x = lookup(n); if (x) byId.set(x.id, x); return x; }, getEx = id => byId.get(id);
+  const tidy = its => noRepeat(its, getEx, look, { goal, lvl, avoid });
   let total = 0;
   let cardioMin = 0;
   if (S0.special === 'mob') {
-    ['Mobilité / étirements', 'Gainage', 'Dead bug', 'Pont fessier'].forEach(n => { const ex = lookup(n); if (ex) items.push({ exId: ex.id, sets: n === 'Mobilité / étirements' ? 1 : 3, reps: n === 'Mobilité / étirements' ? '600' : (ex.kind === 't' ? '30-45' : '12-15'), rest: 30 }); });
-    const c = lookup(loc === 'gym' ? 'Vélo' : 'Jumping jacks'); if (c) items.unshift({ exId: c.id, sets: 1, reps: loc === 'gym' ? '1200' : '300', rest: 60 });
-    return { items, est: 40 };
+    ['Mobilité / étirements', 'Gainage', 'Dead bug', 'Pont fessier'].forEach(n => { const ex = look(n); if (ex) items.push({ exId: ex.id, sets: n === 'Mobilité / étirements' ? 1 : 3, reps: n === 'Mobilité / étirements' ? '600' : (ex.kind === 't' ? '30-45' : '12-15'), rest: 30 }); });
+    const c = look(loc === 'gym' ? 'Vélo' : 'Jumping jacks'); if (c) items.unshift({ exId: c.id, sets: 1, reps: loc === 'gym' ? '1200' : '300', rest: 60 });
+    return { items: tidy(items), est: 40 };
   }
   if (S0.special === 'cardio') {
-    const main = lookup(loc === 'gym' ? 'Rameur' : 'Course'); const zone = lookup(loc === 'gym' ? 'Marche inclinée tapis' : 'Corde à sauter');
+    const main = look(loc === 'gym' ? 'Rameur' : 'Course'); const zone = look(loc === 'gym' ? 'Marche inclinée tapis' : 'Corde à sauter');
     const mins = Math.max(20, A.duration - 15);
     if (main) items.push({ exId: main.id, sets: 1, reps: String(Math.round(mins * 0.6) * 60), rest: 60 });
     if (zone) items.push({ exId: zone.id, sets: 1, reps: String(Math.round(mins * 0.4) * 60), rest: 60 });
-    ['Gainage', 'Gainage latéral', 'Relevés de jambes au sol'].forEach(n => { const ex = lookup(n); if (ex) items.push({ exId: ex.id, sets: 3, reps: ex.kind === 't' ? '30-45' : '12-15', rest: 30 }); });
-    return { items, est: A.duration };
+    ['Gainage', 'Gainage latéral', 'Relevés de jambes au sol'].forEach(n => { const ex = look(n); if (ex) items.push({ exId: ex.id, sets: 3, reps: ex.kind === 't' ? '30-45' : '12-15', rest: 30 }); });
+    return { items: tidy(items), est: A.duration };
   }
   if (A.cardio === 'peu' || goal === 'perte' || goal === 'endurance') { cardioMin = goal === 'endurance' ? 15 : 10; }
   const realBudget = budget - cardioMin * 60;
@@ -193,7 +270,7 @@ function buildSession(key, loc, A, lookup) {
     const pick = pickExercise(pat, loc, A.equip || [], avoid, used, variant);
     if (!pick) continue;
     const [name, req] = pick;
-    const ex = lookup(name); if (!ex) continue;
+    const ex = look(name); if (!ex) continue;
     const kind = ex.kind === 'w' && loc !== 'gym' && req === 'none' ? 'r' : ex.kind;
     const sc = scheme(goal, lvl, PATTERNS[pat].iso, kind);
     const it = { exId: ex.id, sets: sc.sets + (prioPats.has(pat) ? 1 : 0), reps: sc.reps, rest: sc.rest };
@@ -202,10 +279,11 @@ function buildSession(key, loc, A, lookup) {
     items.push(it); used.add(name); total += cost;
   }
   if (cardioMin) {
-    const c = lookup(loc === 'gym' ? (goal === 'endurance' ? 'Rameur' : 'Vélo') : 'Corde à sauter') || lookup('Course');
+    const c = look(loc === 'gym' ? (goal === 'endurance' ? 'Rameur' : 'Vélo') : 'Corde à sauter') || look('Course');
     if (c) { items.push({ exId: c.id, sets: 1, reps: String(cardioMin * 60), rest: 60 }); total += cardioMin * 60; }
   }
-  return { items, est: Math.round((total + 300) / 60) };
+  const out = tidy(items), time = its => its.reduce((s, i) => s + workSeconds(i, getEx(i.exId).kind), 0);
+  return { items: out, est: Math.round((total + time(out) - time(items) + 300) / 60) };
 }
 
 function pickSplit(A) {

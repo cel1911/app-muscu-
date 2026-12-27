@@ -779,3 +779,29 @@ body.kb .sheet-body { padding-bottom: 16px; }
 .welcome-foot .row { gap: 0; } .welcome-foot .row .btn { flex: 1; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 @media (max-height: 900px) { .welcome { padding-top: 8px; } .welcome .logo { width: 76px; height: 76px; margin-bottom: 16px; } .welcome .logo svg { width: 44px; height: 44px; } .welcome-title { font-size: 36px; } .feats { margin-top: 18px; } .feat { padding: 11px 14px; } }
 @media (max-height: 700px) { .welcome .logo { display: none; } .welcome-title { font-size: 28px; } .welcome .feat small { display: none; } }
+
+.maj-card { margin-bottom: 14px; } .maj-card .row { align-items: flex-start; gap: 14px; }
+
+/* Échauffement de début de séance */
+.warm, .warm-min { margin-top: 14px; }
+.warm-min { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--fg2); }
+.warm-step { display: flex; align-items: center; gap: 11px; padding: 9px 0; }
+.warm-step .grow { min-width: 0; } .warm-step b { font-size: 15px; } .warm-step .btn { flex: none; white-space: nowrap; }
+.warm-step.done b, .warm-step.done p { color: var(--fg3); }
+.warm-em { width: 44px; height: 44px; font-size: 20px; }
+
+/* Rangs */
+.rank-badge { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rank-badge img { display: block; filter: drop-shadow(0 5px 10px rgba(0, 0, 0, .4)); }
+.rank-w { flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; text-align: left; }
+.rank-w h3 { margin-top: 3px; } .rank-w .grow { min-width: 0; }
+.rank-hero { display: flex; flex-direction: column; align-items: center; } .rank-hero > * { max-width: 100%; }
+.rank-hero .eyebrow { margin-top: 14px; } .rank-hero h2 { margin: 6px 0 4px; font-size: 30px; } .rank-hero .track { width: 100%; flex: none; }
+.rank-hero .btn { width: 100%; }
+.rank-on { background: rgba(255, 255, 255, .09); }
+.rank-two .bignum { margin-top: 22px; }
+.rank-live { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 22px; } .rank-live b { font-size: 20px; }
+#app .rank-hero .rank-badge img { animation: pop .5s cubic-bezier(.2, 1.4, .4, 1); }
+.rank-up { margin-top: 12px; gap: 14px; text-align: left; }
+@keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.rank-trio { display: flex; gap: 4px; flex: none; min-width: 128px; justify-content: center; }

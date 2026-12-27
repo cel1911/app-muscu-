@@ -57,7 +57,7 @@ private struct BigTime: View {
 }
 private func title(_ c: Ctx) -> String {
     switch phase(c) {
-    case .rest: return "Repos"
+    case .rest: return c.state.detail == "Échauffement" ? "Échauffement" : "Repos"
     case .go: return "C'est reparti"
     case .paused: return "En pause"
     case .work: return c.attributes.name
@@ -149,6 +149,7 @@ struct MuscuLiveActivity: Widget {
 
 @main
 struct MuscuLiveBundle: WidgetBundle {
+    init() { Task { await MuscuBridge.fetch() } } // la Dynamic Island réveille aussi les widgets
     var body: some Widget {
         NextWidget(); WeekWidget(); RecoveryWidget(); WaterWidget(); DashWidget()
         MuscuLiveActivity()

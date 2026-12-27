@@ -13,6 +13,7 @@ function liveState() {
     st.exercise = x.name;
     st.detail = `Série ${i + 1}/${cur.sets.length}` + (reps ? ' · ' + (x.kind === 't' ? fmtSec(reps) : (kg ? `${fmtN(kg)} ${U()} × ` : '') + reps + (kg ? '' : ' reps')) : '');
   }
+  if (warmOpen(w)) { const s = w.warm.steps[rest && rest.warm] || w.warm.steps.find(x => !x.done); st.next = st.exercise; st.exercise = s.t; st.detail = 'Échauffement'; }
   if (w.pausedAt) st.pausedAt = wkElapsed(w);
   else if (rest) { st.restEnd = rest.end; st.restStart = rest.end - rest.total * 1000; }
   return st;
@@ -31,12 +32,12 @@ function widgetState() {
     water: { day, n: S.water[day] || 0, goal: Math.max(1, Math.round(S.settings.waterGoal) || 1) },
   };
 }
-let widgetSent = null, widgetTimer = null, widgetChannel = null;
+let widgetSent = null, widgetTimer = null, widgetSeen = false;
 function widgetSync() {
   clearTimeout(widgetTimer);
   widgetTimer = setTimeout(() => {
     const json = JSON.stringify(widgetState()); if (json === widgetSent) return;
-    widgetSent = json; nat('LiveActivity', 'widgets', { json }).then(r => { widgetChannel = r ? r.channel : 'aucun'; });
+    widgetSent = json; nat('LiveActivity', 'widgets', { json }).then(r => { widgetSeen = !!(r && r.seen); });
   }, 400);
 }
 // Verres d'eau ajoutés depuis le widget
@@ -55,6 +56,7 @@ function openLink(url) {
   if (url.startsWith('fr.muscu.app://start') && n && n.r) return A.startRoutine({ dataset: { id: n.r.id } });
   R.tab = 'home'; R.stack = []; render();
 }
+if (NATIVE && window.Capacitor.nativeCallback) window.Capacitor.nativeCallback('LiveActivity', 'addListener', { eventName: 'water' }, takeWater);
 if (NATIVE) { takeWater(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') takeWater(); }); }
 
 let liveSent = null, liveTimer = null;

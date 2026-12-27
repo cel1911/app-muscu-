@@ -6,14 +6,21 @@ struct MuscuEntry: TimelineEntry { let date: Date; let state: Snapshot?; var tap
 struct MuscuProvider: TimelineProvider {
     func placeholder(in context: Context) -> MuscuEntry { MuscuEntry(date: .now, state: .sample) }
     func getSnapshot(in context: Context, completion: @escaping (MuscuEntry) -> Void) {
-        completion(MuscuEntry(date: .now, state: Snapshot.load() ?? (context.isPreview ? .sample : nil), taps: MuscuStore.waterTaps()))
+        let preview = context.isPreview
+        Task {
+            await MuscuBridge.fetch()
+            completion(MuscuEntry(date: .now, state: Snapshot.load() ?? (preview ? .sample : nil), taps: MuscuStore.waterTaps()))
+        }
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<MuscuEntry>) -> Void) {
         // L'appli relance les widgets à chaque changement ; ces étapes font avancer la récupération et passer minuit.
+        Task {
+        await MuscuBridge.fetch()
         let state = Snapshot.load(), taps = MuscuStore.waterTaps(), now = Date()
         let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86_460)
         let dates = ([now, midnight] + (1...8).map { now.addingTimeInterval(Double($0) * 10_800) }).sorted()
-        completion(Timeline(entries: dates.map { MuscuEntry(date: $0, state: state, taps: taps) }, policy: .atEnd))
+        completion(Timeline(entries: dates.map { MuscuEntry(date: $0, state: state, taps: taps) }, policy: state == nil ? .after(now.addingTimeInterval(300)) : .atEnd))
+        }
     }
 }
 extension Snapshot {
