@@ -88,6 +88,7 @@ jobs:
           # faux site de mise à jour : version 100, puis 101 cassée exprès
           cp -R ios/App/App/public site; rm -f site/cordova*.js; cp ios-native/demo/demo-maj.js site/demo.js; node scripts/maj.js site 100
           python3 -m http.server 8099 --directory site >/dev/null 2>&1 &
+          SITE=$!
           mkdir -p photos; xcrun simctl install "$ID" $APP
           xcrun simctl launch --console-pty "$ID" fr.muscu.app > console.txt 2>&1 &
           attendre() { for i in $(seq 1 200); do grep -q "$1" console.txt && return; sleep 2; done; echo "jamais vu : $1"; }
@@ -101,6 +102,8 @@ jobs:
           osascript -e 'tell application "System Events" to keystroke "h" using {command down, shift down}' || true
           attendre "REPOS sonne"; sleep 4; xcrun simctl launch "$ID" fr.muscu.app
           attendre "DEMO version active 100"; sleep 4; xcrun simctl io "$ID" screenshot photos/d-maj.png
+          curl -s -m 5 -o /dev/null -w "DEMO site du Mac : %{http_code}\n" http://localhost:8099/maj.json || true
+          kill -9 $SITE || true; sleep 1; python3 -m http.server 8099 --directory site >/dev/null 2>&1 &
           echo 'throw new Error("version cassee")' > site/app.js; node scripts/maj.js site 101
           attendre "MAJ abandon"; sleep 6
           # fermée puis rouverte : la version 100 doit rester ; supprimée puis réinstallée : les données doivent être proposées
