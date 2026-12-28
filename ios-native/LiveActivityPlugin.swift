@@ -16,6 +16,7 @@ class MuscuViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RestSoundPlugin())
         bridge?.registerPluginInstance(MajPlugin())
         bridge?.registerPluginInstance(VaultPlugin())
+        bridge?.registerPluginInstance(MusicPlugin())
     }
 }
 
@@ -29,14 +30,27 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "widgets", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeWater", returnType: CAPPluginReturnPromise)
     ]
-    public override func load() { BridgeServer.shared.onWater = { [weak self] in self?.notifyListeners("water", data: [:]) } }
+    static weak var shared: LiveActivityPlugin?
+    public override func load() { Self.shared = self; BridgeServer.shared.onWater = { [weak self] in self?.notifyListeners("water", data: [:]) } }
     // Les appels sont traités un par un, dans l'ordre
     private var queue: Task<Void, Never>?
     private var startedFor: String?
+    // Fil principal uniquement
+    private var song: Song?, last: Any?
 
     private func enqueue(_ work: @escaping () async -> Void) {
         let previous = queue
         queue = Task { await previous?.value; await work() }
+    }
+
+    /// Change la musique affichée sans toucher au reste
+    func setSong(_ new: Song?) {
+        guard new != song else { return }
+        song = new
+        guard #available(iOS 16.2, *), var state = last as? MuscuActivityAttributes.ContentState else { return }
+        state.song = new; last = state
+        let content = ActivityContent(state: state, staleDate: state.restEnd)
+        enqueue { for a in Activity<MuscuActivityAttributes>.activities where a.activityState == .active || a.activityState == .stale { await a.update(content) } }
     }
 
     @objc func sync(_ call: CAPPluginCall) {
@@ -45,11 +59,15 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         func date(_ key: String) -> Date? { call.getDouble(key).map { Date(timeIntervalSince1970: $0 / 1000) } }
         let id = call.getString("id") ?? "", name = call.getString("name") ?? "Séance"
-        let state = MuscuActivityAttributes.ContentState(
+        var state = MuscuActivityAttributes.ContentState(
             exercise: call.getString("exercise") ?? "", detail: call.getString("detail") ?? "", next: call.getString("next") ?? "",
             done: call.getInt("done") ?? 0, total: call.getInt("total") ?? 0, clockStart: date("clockStart") ?? Date(),
             pausedAt: call.getDouble("pausedAt"), restStart: date("restStart"), restEnd: date("restEnd"))
-        enqueue {
+        DispatchQueue.main.async {
+          state.song = self.song; self.last = state
+          Task { @MainActor in MusicHub.shared.setWorkout(true) }
+          let state = state
+          self.enqueue {
             // À la fin du repos le contenu devient « périmé » : l'affichage passe tout seul à « C'est reparti »
             let content = ActivityContent(state: state, staleDate: state.restEnd)
             for old in Activity<MuscuActivityAttributes>.activities where old.attributes.workoutId != id {
@@ -71,6 +89,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.resolve(["active": true])
                 } catch { call.reject(error.localizedDescription) }
             }
+          }
         }
     }
 
@@ -90,10 +109,14 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func end(_ call: CAPPluginCall) {
         guard #available(iOS 16.2, *) else { call.resolve(); return }
-        enqueue {
+        DispatchQueue.main.async {
+          self.last = nil
+          Task { @MainActor in MusicHub.shared.setWorkout(false) }
+          self.enqueue {
             for a in Activity<MuscuActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
             self.startedFor = nil
             call.resolve()
+          }
         }
     }
 }

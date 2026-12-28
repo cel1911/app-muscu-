@@ -7,6 +7,10 @@ enum Demo {
         guard #available(iOS 17.0, *) else { return }
         NSLog("DEMO ecriture directe : %@", MuscuStore.write("essai", "ok"))
         Task { @MainActor in
+            for (name, playing) in [("musique", true), ("musique-pause", false)] {
+                save(name, CGSize(width: 360, height: 70), MusicRow(song: Song(title: "Titre d'essai assez long pour voir", artist: "Artiste", playing: playing, cover: UIImage(named: "cavalier.jpg")?.jpegData(compressionQuality: 0.3))), Color.black)
+            }
+            Task { @MainActor in try? await Task.sleep(nanoseconds: 100_000_000_000); MusicHub.shared.demo("Titre d'essai", "Artiste", UIImage(named: "cavalier.jpg")) }
             for i in 1...30 {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 await MuscuBridge.fetch()

@@ -75,7 +75,7 @@ Prochaine séance, semaine, récupération, eau et tableau de bord (`ios-native/
 
 ## Crédits
 - Photos des exercices : [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domaine public (Unlicense).
-- Musique : Spotify Web API (chaque utilisateur crée sa propre clé sur developer.spotify.com, voir Profil › Musique dans l'appli).
+- Musique : `ios-native/MusicPlugin.swift` (Spotify Web API, Apple Music par MediaPlayer) et `music.js`. L'appli Spotify se déclare une fois sur developer.spotify.com ; son Client ID est dans `SP_DEFAULT_ID` (5 personnes au plus, à inscrire sur le site).
 
 ## Fonctionnalités
 - **Séances** : routines (Push / Pull / Legs fournies, modifiables), séance libre, chrono de séance

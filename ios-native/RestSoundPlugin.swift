@@ -19,7 +19,24 @@ public class RestSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate
     private var silence: AVAudioPlayer?
     private var timers: [DispatchSourceTimer] = []
 
+    /// Garde l'appli éveillée pendant la séance, pour suivre la musique (MusicPlugin.swift)
+    static weak var shared: RestSoundPlugin?
+    private var awake = false
+    func keepAwake(_ on: Bool) {
+        guard on != awake else { return }
+        awake = on
+        NSLog("MUSIQUE eveil=%d", on ? 1 : 0)
+        if on { if silence == nil && bell == nil { hush() } } else if timers.isEmpty && bell == nil { finish() }
+    }
+    private func hush() {
+        session(duck: false)
+        silence = player("silence")
+        silence?.numberOfLoops = -1
+        silence?.play()
+    }
+
     public override func load() {
+        Self.shared = self
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted), name: AVAudioSession.interruptionNotification, object: nil)
     }
 
@@ -29,10 +46,7 @@ public class RestSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate
         DispatchQueue.main.async {
             self.clear()
             if end.timeIntervalSinceNow > 0.1 {
-                self.session(duck: false)
-                self.silence = self.player("silence")
-                self.silence?.numberOfLoops = -1
-                self.silence?.play()
+                self.hush()
                 self.after(end.timeIntervalSinceNow - 1.5) { self.muteNotification(end) }
                 self.after(end.timeIntervalSinceNow) { self.ring() }
             } else { self.ring() }
@@ -109,5 +123,6 @@ public class RestSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate
     private func finish() {
         clear()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if awake { hush() }
     }
 }
